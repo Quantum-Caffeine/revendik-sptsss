@@ -58,25 +58,35 @@ class TestModels(unittest.TestCase):
 
     def test_retrait_syndical_validation_omits_nom(self) -> None:
         retrait = GrievanceRetrait(
-            griefs=[GrievanceRetraitItem(num="2026/001")],
-            type_grief="Syndical",
+            griefs=[GrievanceRetraitItem(num="2026/001", type="Syndical")],
         )
         self.assertEqual(retrait.validate(), [])
 
         individuel_sans_nom = GrievanceRetrait(
             griefs=[GrievanceRetraitItem(num="2026/001")],
-            type_grief="Individuel",
         )
         self.assertTrue(any("nom" in e.lower() for e in individuel_sans_nom.validate()))
 
+        mixte = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num="2026/001", nom="Jean", type="Individuel"),
+                GrievanceRetraitItem(num="2026/002", type="Syndical"),
+            ],
+        )
+        self.assertEqual(mixte.validate(), [])
+
     def test_retrait_type_serialization_roundtrip(self) -> None:
         retrait = GrievanceRetrait(
-            griefs=[GrievanceRetraitItem(num="2026-1")],
-            type_grief="Syndical",
+            griefs=[GrievanceRetraitItem(num="2026-1", type="Syndical")],
         )
         loaded = GrievanceRetrait.from_dict(retrait.to_dict())
-        self.assertEqual(loaded.type_grief, "Syndical")
-        self.assertEqual(GrievanceRetrait.from_dict({}).type_grief, "Individuel")
+        self.assertEqual(loaded.griefs[0].type, "Syndical")
+        self.assertEqual(GrievanceRetrait.from_dict({}).griefs[0].type, "Individuel")
+
+    def test_retrait_legacy_draft_type_falls_back_to_items(self) -> None:
+        legacy = {"griefs": [{"num": "2026-1"}], "type": "Syndical"}
+        loaded = GrievanceRetrait.from_dict(legacy)
+        self.assertEqual(loaded.griefs[0].type, "Syndical")
 
     def test_many_retraits_use_a_bounded_filename(self) -> None:
         retrait = GrievanceRetrait(

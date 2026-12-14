@@ -76,14 +76,6 @@ class RetraitTab(ttk.Frame):
         )
         self.btn_add_grief.pack(side="left")
 
-        # --- Type de grief ---
-        f_type = ttk.LabelFrame(content, text=" 🏷️ Type de grief ", padding=10)
-        f_type.pack(fill="x", padx=12, pady=6)
-        self.var_type = tk.StringVar(value="Individuel")
-        for val in ("Individuel", "Syndical"):
-            r = ttk.Radiobutton(f_type, text=val, variable=self.var_type, value=val)
-            r.pack(side="left", padx=15)
-
         # --- Motif du retrait ---
         motif_frame = ttk.LabelFrame(content, text=" 📋 Motif du retrait ", padding=10)
         motif_frame.pack(fill="x", padx=12, pady=6)
@@ -135,25 +127,36 @@ class RetraitTab(ttk.Frame):
         frame = ttk.LabelFrame(self.griefs_container, text=label_text, padding=8)
         frame.pack(fill="x", pady=4)
 
-        # Row 0: N° grief
-        ttk.Label(frame, text="N° de grief :").grid(row=0, column=0, sticky="w", pady=2)
+        # Row 0: Type de grief (par grief)
+        ttk.Label(frame, text="Type :").grid(row=0, column=0, sticky="w", pady=2)
+        var_type = tk.StringVar(value=item.type if item else "Individuel")
+        f_type = ttk.Frame(frame)
+        f_type.grid(row=0, column=1, sticky="w", pady=2, padx=(5, 0))
+        for val in ("Individuel", "Syndical"):
+            ttk.Radiobutton(f_type, text=val, variable=var_type, value=val).pack(
+                side="left", padx=(0, 12)
+            )
+
+        # Row 1: N° grief
+        ttk.Label(frame, text="N° de grief :").grid(row=1, column=0, sticky="w", pady=2)
         ent_num = ttk.Entry(frame)
-        ent_num.grid(row=0, column=1, sticky="ew", pady=2, padx=(5, 0))
+        ent_num.grid(row=1, column=1, sticky="ew", pady=2, padx=(5, 0))
 
-        # Row 1: Nom
-        ttk.Label(frame, text="Nom complet :").grid(row=1, column=0, sticky="w", pady=2)
+        # Row 2: Nom
+        ttk.Label(frame, text="Nom complet :").grid(row=2, column=0, sticky="w", pady=2)
         ent_nom = ttk.Entry(frame)
-        ent_nom.grid(row=1, column=1, sticky="ew", pady=2, padx=(5, 0))
+        ent_nom.grid(row=2, column=1, sticky="ew", pady=2, padx=(5, 0))
 
-        # Row 2: Matricule
-        ttk.Label(frame, text="Matricule :").grid(row=2, column=0, sticky="w", pady=2)
+        # Row 3: Matricule
+        ttk.Label(frame, text="Matricule :").grid(row=3, column=0, sticky="w", pady=2)
         ent_mat = ttk.Entry(frame)
-        ent_mat.grid(row=2, column=1, sticky="ew", pady=2, padx=(5, 0))
+        ent_mat.grid(row=3, column=1, sticky="ew", pady=2, padx=(5, 0))
 
         frame.columnconfigure(1, weight=1)
 
         row_dict: Dict[str, Any] = {
             "frame": frame,
+            "var_type": var_type,
             "ent_num": ent_num,
             "ent_nom": ent_nom,
             "ent_mat": ent_mat,
@@ -165,7 +168,7 @@ class RetraitTab(ttk.Frame):
                 text="🗑️ Supprimer ce grief",
                 command=lambda r=row_dict: self.remove_grief_row(r),
             )
-            btn_del.grid(row=3, column=1, sticky="e", pady=(4, 0))
+            btn_del.grid(row=4, column=1, sticky="e", pady=(4, 0))
             row_dict["btn_del"] = btn_del
 
         if item:
@@ -222,7 +225,14 @@ class RetraitTab(ttk.Frame):
             num = row["ent_num"].get().strip()
             nom = row["ent_nom"].get().strip()
             mat = row["ent_mat"].get().strip()
-            items.append(GrievanceRetraitItem(num=num, nom=nom, mat=mat))
+            items.append(
+                GrievanceRetraitItem(
+                    num=num,
+                    nom=nom,
+                    mat=mat,
+                    type=row["var_type"].get(),
+                )
+            )
 
         sig_choice = self.combo_sig.get()
         return GrievanceRetrait(
@@ -230,7 +240,6 @@ class RetraitTab(ttk.Frame):
             motif=self.var_motif.get(),
             signature_nom="" if is_no_signature(sig_choice) else sig_choice,
             date_retrait=get_today_date_fr(),
-            type_grief=self.var_type.get(),
         )
 
     def populate_form(self, retrait: GrievanceRetrait) -> None:
@@ -253,14 +262,11 @@ class RetraitTab(ttk.Frame):
         else:
             self.combo_sig.set(NO_SIGNATURE)
 
-        self.var_type.set(retrait.type_grief or "Individuel")
-
     def reset_form(self) -> None:
         """Reset form to 1 blank row."""
         self.clear_grief_rows()
         self.add_grief_row(is_first=True)
         self.var_motif.set(MOTIFS_RETRAIT[0])
-        self.var_type.set("Individuel")
         self.update_signatures_list()
         self.set_status("Formulaire de retrait réinitialisé.")
 

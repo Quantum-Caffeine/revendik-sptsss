@@ -76,16 +76,19 @@ class TestRenderer(unittest.TestCase):
         self.assertNotIn("Julie Lemieux</i>", html)
         self.assertIn("G-2026-EMPTY", html)
 
-    def test_render_retrait_syndical_shows_dots(self) -> None:
+    def test_render_retrait_syndical_line_has_no_separators_or_dots(self) -> None:
         retrait = GrievanceRetrait(
-            griefs=[GrievanceRetraitItem(num="2026-12"), GrievanceRetraitItem(num="2026-13")],
-            type_grief="Syndical",
+            griefs=[
+                GrievanceRetraitItem(num="2026-12", nom="Lucie", mat="4567"),
+                GrievanceRetraitItem(num="2026-13", type="Syndical"),
+            ],
             date_retrait="14 octobre 2026",
         )
         html = self.renderer.render_retrait(retrait)
-        self.assertIn("2026-12", html)
-        self.assertIn("2026-13", html)
-        self.assertIn("<strong>2026-12</strong> &nbsp;|&nbsp; . &nbsp;|&nbsp; #. .", html)
+        self.assertIn("<strong>2026-12</strong> &nbsp;|&nbsp; Lucie &nbsp;|&nbsp; #. 4567", html)
+        self.assertIn("<strong>2026-13</strong>\n", html)
+        self.assertNotIn("2026-13</strong> &nbsp;|&nbsp;", html)
+        self.assertNotIn("#. .", html)
 
     def test_render_retrait_no_signature_leaves_space_empty(self) -> None:
         retrait = GrievanceRetrait(

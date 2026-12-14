@@ -115,16 +115,18 @@ class GrievanceRetraitItem:
     num: str = ""
     nom: str = ""
     mat: str = ""
+    type: str = "Individuel"  # "Individuel", "Syndical"
 
     def to_dict(self) -> Dict[str, str]:
-        return {"num": self.num, "nom": self.nom, "mat": self.mat}
+        return {"num": self.num, "nom": self.nom, "mat": self.mat, "type": self.type}
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "GrievanceRetraitItem":
+    def from_dict(cls, data: Dict[str, Any], default_type: str = "Individuel") -> "GrievanceRetraitItem":
         return cls(
             num=str(data.get("num", data.get("numero", ""))),
             nom=str(data.get("nom", "")),
             mat=str(data.get("mat", data.get("matricule", ""))),
+            type=str(data.get("type", default_type)),
         )
 
 
@@ -143,23 +145,21 @@ class GrievanceRetrait:
     motif: str = MOTIFS_RETRAIT[0]
     signature_nom: str = ""
     date_retrait: str = ""
-    type_grief: str = "Individuel"  # "Individuel", "Syndical"
 
     def validate(self) -> List[str]:
-        """Validate required withdrawal items."""
+        """Validate required withdrawal items (type Individuel/Syndical par grief)."""
         errors: List[str] = []
-        if self.type_grief == "Syndical":
-            valid_items = [g for g in self.griefs if g.num.strip()]
-        else:
-            valid_items = [g for g in self.griefs if g.num.strip() or g.nom.strip()]
+        valid_items = [g for g in self.griefs if g.num.strip() or g.nom.strip()]
         if not valid_items:
             errors.append("Au moins un grief (numéro et nom) est obligatoire pour le retrait.")
-        else:
-            first = valid_items[0]
-            if not first.num.strip():
-                errors.append("Le numéro du premier grief est obligatoire.")
-            if self.type_grief != "Syndical" and not first.nom.strip():
-                errors.append("Le nom du salarié pour le premier grief est obligatoire.")
+            return errors
+        first = valid_items[0]
+        if not first.num.strip():
+            errors.append("Le numéro du premier grief est obligatoire.")
+        for i, item in enumerate(valid_items, start=1):
+            # Un grief syndical n'a pas de salarié lié : le nom n'est pas requis.
+            if item.type != "Syndical" and not item.nom.strip():
+                errors.append(f"Le nom du salarié pour le grief #{i} est obligatoire.")
         return errors
 
     def sanitize_filename(self) -> str:
@@ -197,14 +197,20 @@ class GrievanceRetrait:
             "motif": self.motif,
             "signature": self.signature_nom,
             "date": self.date_retrait,
-            "type": self.type_grief,
         }
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GrievanceRetrait":
         """Reconstruct model from draft dictionary."""
+        # Les anciens brouillons portent le type au niveau du formulaire : on le
+        # conserve comme valeur par défaut des griefs qui n'ont pas de type propre.
+        default_type = str(data.get("type", "Individuel"))
         raw_griefs = data.get("griefs", [])
-        griefs = [GrievanceRetraitItem.from_dict(g) for g in raw_griefs if isinstance(g, dict)]
+        griefs = [
+            GrievanceRetraitItem.from_dict(g, default_type=default_type)
+            for g in raw_griefs
+            if isinstance(g, dict)
+        ]
         if not griefs:
             griefs = [GrievanceRetraitItem()]
         return cls(
@@ -212,5 +218,4 @@ class GrievanceRetrait:
             motif=data.get("motif", MOTIFS_RETRAIT[0]),
             signature_nom=data.get("signature", ""),
             date_retrait=data.get("date", ""),
-            type_grief=data.get("type", "Individuel"),
         )

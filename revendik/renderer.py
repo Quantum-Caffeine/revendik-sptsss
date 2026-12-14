@@ -96,20 +96,20 @@ class TemplateRenderer:
         sig_left = signature.css_left if signature else 0.0
         sig_width = signature.css_width if signature else 200.0
 
-        syndical = retrait.type_grief == "Syndical"
         griefs_liste = [
             {
                 "numero": g.num,
-                # Un grief syndical n'a pas d'employé lié : afficher un point.
-                "nom": "." if syndical else g.nom,
-                "matricule": "." if syndical else g.mat,
+                "nom": g.nom,
+                "matricule": g.mat,
+                # Un grief syndical n'a pas de salarié lié : le gabarit affiche
+                # uniquement le numéro, sans séparateurs ni points de remplissage.
+                "syndical": g.type == "Syndical",
             }
             for g in retrait.griefs
             if g.num.strip() or g.nom.strip()
         ]
 
         data: Dict[str, Any] = {
-            "type_grief": retrait.type_grief,
             "motif": retrait.motif,
             "date_retrait": retrait.date_retrait or get_today_date_fr(),
             "griefs": griefs_liste,
