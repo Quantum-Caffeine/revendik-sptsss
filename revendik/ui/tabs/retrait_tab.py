@@ -158,9 +158,12 @@ class RetraitTab(ttk.Frame):
 
         def _toggle_personnel_fields(*_args: Any) -> None:
             """Cacher ou réafficher Nom/Matricule selon le type choisi."""
-            state = "normal" if var_type.get() == "Individuel" else "hidden"
-            for widget in (lbl_nom, ent_nom, lbl_mat, ent_mat):
-                widget.grid(state=state)
+            if var_type.get() == "Individuel":
+                for widget in (lbl_nom, ent_nom, lbl_mat, ent_mat):
+                    widget.grid()
+            else:
+                for widget in (lbl_nom, ent_nom, lbl_mat, ent_mat):
+                    widget.grid_remove()
 
         var_type.trace_add("write", _toggle_personnel_fields)
         _toggle_personnel_fields()
