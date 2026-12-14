@@ -62,7 +62,8 @@ class GrievanceDepot:
         errors: List[str] = []
         if not self.no_grief.strip():
             errors.append("Le numéro de grief est obligatoire.")
-        if not self.nom.strip():
+        # Un grief syndical n'a pas de salarié lié : le nom n'est pas requis.
+        if self.type_grief != "Syndical" and not self.nom.strip():
             errors.append("Le nom du salarié est obligatoire.")
         return errors
 

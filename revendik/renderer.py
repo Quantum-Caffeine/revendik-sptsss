@@ -57,10 +57,12 @@ class TemplateRenderer:
         if not sig_b64 and depot.signature_nom and not is_no_signature(depot.signature_nom):
             sig_text = depot.nom
 
+        # Un grief syndical n'a pas de salarié lié : afficher un point.
+        syndical = depot.type_grief == "Syndical"
         data: Dict[str, Any] = {
             "no_grief": depot.no_grief,
-            "nom_employe": depot.nom,
-            "no_employe": depot.no_employe,
+            "nom_employe": "." if syndical else depot.nom,
+            "no_employe": "" if syndical else depot.no_employe,
             "titre_emploi": depot.titre,
             "installation": depot.installation,
             "service": depot.service,

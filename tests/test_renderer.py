@@ -34,6 +34,18 @@ class TestRenderer(unittest.TestCase):
         self.assertIn("Détail du grief<br>Deuxième paragraphe.", html)
         self.assertIn("checked", html)
 
+    def test_render_depot_syndical_shows_dot(self) -> None:
+        depot = GrievanceDepot(
+            no_grief="G-2026-SYND",
+            nom="",
+            no_employe="",
+            type_grief="Syndical",
+        )
+        html = self.renderer.render_depot(depot)
+        self.assertIn("G-2026-SYND", html)
+        self.assertIn('checkbox-box checked"></span><span>Syndical', html)
+        self.assertIn('fill-line text-value">.', html)
+
     def test_render_retrait_html(self) -> None:
         retrait = GrievanceRetrait(
             griefs=[

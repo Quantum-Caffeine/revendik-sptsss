@@ -17,6 +17,13 @@ class TestModels(unittest.TestCase):
         self.assertEqual(depot.validate(), [])
         self.assertEqual(depot.sanitize_filename(), "Grief_2026-042.pdf")
 
+    def test_depot_syndical_validation_omits_nom(self) -> None:
+        depot = GrievanceDepot(no_grief="2026-042", type_grief="Syndical")
+        self.assertEqual(depot.validate(), [])
+
+        depot_sans_grief = GrievanceDepot(type_grief="Syndical")
+        self.assertTrue(any("numéro de grief" in e.lower() for e in depot_sans_grief.validate()))
+
     def test_depot_serialization_roundtrip(self) -> None:
         depot = GrievanceDepot(
             no_grief="2026-001",
