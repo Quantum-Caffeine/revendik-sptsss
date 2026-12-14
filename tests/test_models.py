@@ -49,6 +49,34 @@ class TestModels(unittest.TestCase):
         self.assertEqual(retrait_valid.validate(), [])
         self.assertEqual(retrait_valid.sanitize_filename(), "Retrait 2026-001.pdf")
 
+    def test_many_retraits_use_a_bounded_filename(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num=f"2026-GRIEF-{i:04d}", nom=f"Employé {i}")
+                for i in range(14)
+            ],
+            date_retrait="14 octobre 2026",
+        )
+
+        filename = retrait.sanitize_filename()
+
+        self.assertLessEqual(len(filename), 120)
+        self.assertTrue(filename.startswith("Retrait de griefs multiples - 14 octobre 2026_"))
+        self.assertNotIn("2026-GRIEF", filename)
+        self.assertEqual(len(filename.removesuffix(".pdf").rsplit("_", 1)[-1]), 8)
+        self.assertTrue(filename.endswith(".pdf"))
+
+    def test_multiple_retrait_filename_is_bounded_for_long_dates(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num="2026-001"),
+                GrievanceRetraitItem(num="2026-002"),
+            ],
+            date_retrait="x" * 200,
+        )
+
+        self.assertLessEqual(len(retrait.sanitize_filename()), 120)
+
     def test_retrait_serialization_roundtrip(self) -> None:
         retrait = GrievanceRetrait(
             griefs=[

@@ -1,6 +1,9 @@
 """Data models and validation for Grievance submissions and withdrawals."""
 
+import hashlib
+import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Dict, List
 
 
@@ -157,13 +160,30 @@ class GrievanceRetrait:
     def sanitize_filename(self) -> str:
         """Return safe filename for the withdrawal PDF export."""
         valid_nums = [
-            g.num.strip().replace("/", "-").replace("\\", "-").replace(":", "-")
+            re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", g.num.strip())
             for g in self.griefs
             if g.num.strip()
         ]
         if not valid_nums:
             valid_nums = ["inconnu"]
-        return f"Retrait {', '.join(valid_nums)}.pdf"
+
+        if len(valid_nums) > 1:
+            date = self.date_retrait.strip() or datetime.now().strftime("%Y-%m-%d")
+            date = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", date)
+            label = "Retrait de griefs multiples - "
+            digest = hashlib.sha256("\0".join(valid_nums).encode("utf-8")).hexdigest()[:8]
+            suffix = f"_{digest}.pdf"
+            date = date[: 120 - len(label) - len(suffix)]
+            return f"{label}{date}{suffix}"
+
+        filename = f"Retrait {', '.join(valid_nums)}.pdf"
+        if len(filename) <= 120:
+            return filename
+
+        digest = hashlib.sha256(valid_nums[0].encode("utf-8")).hexdigest()[:8]
+        suffix = f"_{digest}.pdf"
+        first_num = valid_nums[0][: 120 - len("Retrait ") - len(suffix)]
+        return f"Retrait {first_num}{suffix}"
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert model to draft dictionary."""
