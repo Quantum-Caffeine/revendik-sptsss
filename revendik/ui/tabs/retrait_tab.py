@@ -142,17 +142,28 @@ class RetraitTab(ttk.Frame):
         ent_num = ttk.Entry(frame)
         ent_num.grid(row=1, column=1, sticky="ew", pady=2, padx=(5, 0))
 
-        # Row 2: Nom
-        ttk.Label(frame, text="Nom complet :").grid(row=2, column=0, sticky="w", pady=2)
+        # Row 2: Nom (masqué pour un grief Syndical : sans salarié lié)
+        lbl_nom = ttk.Label(frame, text="Nom complet :")
+        lbl_nom.grid(row=2, column=0, sticky="w", pady=2)
         ent_nom = ttk.Entry(frame)
         ent_nom.grid(row=2, column=1, sticky="ew", pady=2, padx=(5, 0))
 
-        # Row 3: Matricule
-        ttk.Label(frame, text="Matricule :").grid(row=3, column=0, sticky="w", pady=2)
+        # Row 3: Matricule (masqué pour un grief Syndical)
+        lbl_mat = ttk.Label(frame, text="Matricule :")
+        lbl_mat.grid(row=3, column=0, sticky="w", pady=2)
         ent_mat = ttk.Entry(frame)
         ent_mat.grid(row=3, column=1, sticky="ew", pady=2, padx=(5, 0))
 
         frame.columnconfigure(1, weight=1)
+
+        def _toggle_personnel_fields(*_args: Any) -> None:
+            """Cacher ou réafficher Nom/Matricule selon le type choisi."""
+            state = "normal" if var_type.get() == "Individuel" else "hidden"
+            for widget in (lbl_nom, ent_nom, lbl_mat, ent_mat):
+                widget.grid(state=state)
+
+        var_type.trace_add("write", _toggle_personnel_fields)
+        _toggle_personnel_fields()
 
         row_dict: Dict[str, Any] = {
             "frame": frame,
@@ -223,14 +234,21 @@ class RetraitTab(ttk.Frame):
         items: List[GrievanceRetraitItem] = []
         for row in self.grief_rows:
             num = row["ent_num"].get().strip()
-            nom = row["ent_nom"].get().strip()
-            mat = row["ent_mat"].get().strip()
+            type_choisi = row["var_type"].get()
+            # Un grief Syndical n'a pas de salarié lié : ne pas conserver
+            # d'ancienne valeur dans les champs masqués.
+            if type_choisi == "Syndical":
+                nom = ""
+                mat = ""
+            else:
+                nom = row["ent_nom"].get().strip()
+                mat = row["ent_mat"].get().strip()
             items.append(
                 GrievanceRetraitItem(
                     num=num,
                     nom=nom,
                     mat=mat,
-                    type=row["var_type"].get(),
+                    type=type_choisi,
                 )
             )
 
