@@ -64,6 +64,17 @@ class TestRenderer(unittest.TestCase):
         self.assertNotIn("Julie Lemieux</i>", html)
         self.assertIn("G-2026-EMPTY", html)
 
+    def test_render_retrait_syndical_shows_dots(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026-12"), GrievanceRetraitItem(num="2026-13")],
+            type_grief="Syndical",
+            date_retrait="14 octobre 2026",
+        )
+        html = self.renderer.render_retrait(retrait)
+        self.assertIn("2026-12", html)
+        self.assertIn("2026-13", html)
+        self.assertIn("<strong>2026-12</strong> &nbsp;|&nbsp; . &nbsp;|&nbsp; #. .", html)
+
     def test_render_retrait_no_signature_leaves_space_empty(self) -> None:
         retrait = GrievanceRetrait(
             griefs=[GrievanceRetraitItem(num="2026-R-EMPTY", nom="Sophie", mat="123")],

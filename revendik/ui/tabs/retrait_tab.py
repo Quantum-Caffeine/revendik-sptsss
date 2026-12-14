@@ -76,6 +76,14 @@ class RetraitTab(ttk.Frame):
         )
         self.btn_add_grief.pack(side="left")
 
+        # --- Type de grief ---
+        f_type = ttk.LabelFrame(content, text=" 🏷️ Type de grief ", padding=10)
+        f_type.pack(fill="x", padx=12, pady=6)
+        self.var_type = tk.StringVar(value="Individuel")
+        for val in ("Individuel", "Syndical"):
+            r = ttk.Radiobutton(f_type, text=val, variable=self.var_type, value=val)
+            r.pack(side="left", padx=15)
+
         # --- Motif du retrait ---
         motif_frame = ttk.LabelFrame(content, text=" 📋 Motif du retrait ", padding=10)
         motif_frame.pack(fill="x", padx=12, pady=6)
@@ -222,6 +230,7 @@ class RetraitTab(ttk.Frame):
             motif=self.var_motif.get(),
             signature_nom="" if is_no_signature(sig_choice) else sig_choice,
             date_retrait=get_today_date_fr(),
+            type_grief=self.var_type.get(),
         )
 
     def populate_form(self, retrait: GrievanceRetrait) -> None:
@@ -244,11 +253,14 @@ class RetraitTab(ttk.Frame):
         else:
             self.combo_sig.set(NO_SIGNATURE)
 
+        self.var_type.set(retrait.type_grief or "Individuel")
+
     def reset_form(self) -> None:
         """Reset form to 1 blank row."""
         self.clear_grief_rows()
         self.add_grief_row(is_first=True)
         self.var_motif.set(MOTIFS_RETRAIT[0])
+        self.var_type.set("Individuel")
         self.update_signatures_list()
         self.set_status("Formulaire de retrait réinitialisé.")
 

@@ -49,6 +49,28 @@ class TestModels(unittest.TestCase):
         self.assertEqual(retrait_valid.validate(), [])
         self.assertEqual(retrait_valid.sanitize_filename(), "Retrait 2026-001.pdf")
 
+    def test_retrait_syndical_validation_omits_nom(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026/001")],
+            type_grief="Syndical",
+        )
+        self.assertEqual(retrait.validate(), [])
+
+        individuel_sans_nom = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026/001")],
+            type_grief="Individuel",
+        )
+        self.assertTrue(any("nom" in e.lower() for e in individuel_sans_nom.validate()))
+
+    def test_retrait_type_serialization_roundtrip(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026-1")],
+            type_grief="Syndical",
+        )
+        loaded = GrievanceRetrait.from_dict(retrait.to_dict())
+        self.assertEqual(loaded.type_grief, "Syndical")
+        self.assertEqual(GrievanceRetrait.from_dict({}).type_grief, "Individuel")
+
     def test_many_retraits_use_a_bounded_filename(self) -> None:
         retrait = GrievanceRetrait(
             griefs=[

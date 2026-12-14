@@ -142,18 +142,22 @@ class GrievanceRetrait:
     motif: str = MOTIFS_RETRAIT[0]
     signature_nom: str = ""
     date_retrait: str = ""
+    type_grief: str = "Individuel"  # "Individuel", "Syndical"
 
     def validate(self) -> List[str]:
         """Validate required withdrawal items."""
         errors: List[str] = []
-        valid_items = [g for g in self.griefs if g.num.strip() or g.nom.strip()]
+        if self.type_grief == "Syndical":
+            valid_items = [g for g in self.griefs if g.num.strip()]
+        else:
+            valid_items = [g for g in self.griefs if g.num.strip() or g.nom.strip()]
         if not valid_items:
             errors.append("Au moins un grief (numéro et nom) est obligatoire pour le retrait.")
         else:
             first = valid_items[0]
             if not first.num.strip():
                 errors.append("Le numéro du premier grief est obligatoire.")
-            if not first.nom.strip():
+            if self.type_grief != "Syndical" and not first.nom.strip():
                 errors.append("Le nom du salarié pour le premier grief est obligatoire.")
         return errors
 
@@ -192,6 +196,7 @@ class GrievanceRetrait:
             "motif": self.motif,
             "signature": self.signature_nom,
             "date": self.date_retrait,
+            "type": self.type_grief,
         }
 
     @classmethod
@@ -206,4 +211,5 @@ class GrievanceRetrait:
             motif=data.get("motif", MOTIFS_RETRAIT[0]),
             signature_nom=data.get("signature", ""),
             date_retrait=data.get("date", ""),
+            type_grief=data.get("type", "Individuel"),
         )
