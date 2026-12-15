@@ -273,6 +273,7 @@ class RetraitTab(ttk.Frame):
                 self.add_grief_row(item=item, is_first=(i == 0))
 
         if retrait.motif in MOTIFS_RETRAIT:
+            self.combo_motif["values"] = list(MOTIFS_RETRAIT)
             self.var_motif.set(retrait.motif)
         elif retrait.motif:
             self.combo_motif["values"] = list(MOTIFS_RETRAIT) + [retrait.motif]
@@ -287,6 +288,7 @@ class RetraitTab(ttk.Frame):
         """Reset form to 1 blank row."""
         self.clear_grief_rows()
         self.add_grief_row(is_first=True)
+        self.combo_motif["values"] = list(MOTIFS_RETRAIT)
         self.var_motif.set(MOTIFS_RETRAIT[0])
         self.update_signatures_list()
         self.set_status("Formulaire de retrait réinitialisé.")

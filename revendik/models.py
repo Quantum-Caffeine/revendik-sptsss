@@ -52,6 +52,7 @@ class GrievanceDepot:
     service: str = ""
     etablissement: str = ""
     date: str = ""
+    sans_date: bool = False
     type_grief: str = "Individuel"  # "Individuel", "Groupe", "Syndical"
     signature_nom: str = ""
     description: str = ""
@@ -83,6 +84,7 @@ class GrievanceDepot:
             "service": self.service,
             "etablissement": self.etablissement,
             "date": self.date,
+            "sans_date": self.sans_date,
             "type": self.type_grief,
             "signature": self.signature_nom,
             "description": self.description,
@@ -101,6 +103,7 @@ class GrievanceDepot:
             service=data.get("service", ""),
             etablissement=data.get("etablissement", ""),
             date=data.get("date", ""),
+            sans_date=bool(data.get("sans_date", False)),
             type_grief=data.get("type", "Individuel"),
             signature_nom=data.get("signature", ""),
             description=data.get("description", ""),
@@ -132,6 +135,7 @@ class GrievanceRetraitItem:
 
 MOTIFS_RETRAIT = [
     "L’Employeur a fait droit au grief.",
+    "L'Employeur a fait droit partiellement",
     "Règlement par entente entre les parties.",
     "Retrait sans admission de la part du Syndicat.",
 ]

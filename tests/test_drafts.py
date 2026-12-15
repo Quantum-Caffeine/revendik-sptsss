@@ -31,6 +31,20 @@ class TestDrafts(unittest.TestCase):
         self.assertEqual(loaded.no_grief, "2026-ABC")
         self.assertEqual(loaded.nom, "Sylvie Gagnon")
 
+    def test_save_and_load_depot_draft_preserves_sans_date(self) -> None:
+        depot = GrievanceDepot(
+            no_grief="2026-SD",
+            nom="Sans Date",
+            date="",
+            sans_date=True,
+        )
+        file_path = os.path.join(self.temp_dir.name, "depot_sans_date.json")
+        self.draft_manager.save_depot_draft(depot, file_path)
+
+        loaded = self.draft_manager.load_depot_draft(file_path)
+        self.assertTrue(loaded.sans_date)
+        self.assertEqual(loaded.date, "")
+
     def test_auto_save_depot_creates_timestamped_file(self) -> None:
         depot = GrievanceDepot(no_grief="2026-XYZ", nom="Test Auto")
         saved_path = self.draft_manager.auto_save_depot(depot)

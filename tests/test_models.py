@@ -45,6 +45,24 @@ class TestModels(unittest.TestCase):
         self.assertEqual(loaded.type_grief, "Syndical")
         self.assertEqual(loaded.description, "Ligne 1\nLigne 2")
 
+    def test_depot_sans_date_serialization_and_legacy_default(self) -> None:
+        depot = GrievanceDepot(
+            no_grief="2026-SD",
+            nom="Sans Date",
+            sans_date=True,
+        )
+        self.assertTrue(depot.to_dict()["sans_date"])
+        self.assertTrue(GrievanceDepot.from_dict(depot.to_dict()).sans_date)
+
+        legacy = GrievanceDepot.from_dict({"no_grief": "2026-OLD", "date": "14 octobre 2026"})
+        self.assertFalse(legacy.sans_date)
+        self.assertEqual(legacy.date, "14 octobre 2026")
+
+    def test_motifs_retrait_contains_partial_employer_motif(self) -> None:
+        from revendik.models import MOTIFS_RETRAIT
+
+        self.assertIn("L'Employeur a fait droit partiellement", MOTIFS_RETRAIT)
+
     def test_retrait_validation(self) -> None:
         retrait = GrievanceRetrait(griefs=[])
         errors = retrait.validate()

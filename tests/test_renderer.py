@@ -34,6 +34,24 @@ class TestRenderer(unittest.TestCase):
         self.assertIn("Détail du grief<br>Deuxième paragraphe.", html)
         self.assertIn("checked", html)
 
+    def test_render_depot_sans_date_omits_date(self) -> None:
+        depot = GrievanceDepot(
+            no_grief="G-2026-SANSDATE",
+            nom="Julie Lemieux",
+            date="14 octobre 2026",
+            sans_date=True,
+        )
+        html = self.renderer.render_depot(depot)
+        self.assertIn("G-2026-SANSDATE", html)
+        self.assertNotIn("14 octobre 2026", html)
+
+    def test_render_depot_without_sans_date_keeps_today_fallback(self) -> None:
+        from revendik.config import get_today_date_fr
+
+        depot = GrievanceDepot(no_grief="G-2026-DATE", nom="Julie Lemieux", date="")
+        html = self.renderer.render_depot(depot)
+        self.assertIn(get_today_date_fr(), html)
+
     def test_render_depot_syndical_shows_dot(self) -> None:
         depot = GrievanceDepot(
             no_grief="G-2026-SYND",
@@ -62,6 +80,14 @@ class TestRenderer(unittest.TestCase):
         self.assertIn("Marc Tremblay", html)
         self.assertIn("L’Employeur a fait droit au grief.", html)
 
+    def test_render_retrait_partial_employer_motif(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026-14", nom="Lucie Belleau", mat="4567")],
+            motif="L'Employeur a fait droit partiellement",
+            date_retrait="14 octobre 2026",
+        )
+        html = self.renderer.render_retrait(retrait)
+        self.assertIn("L'Employeur a fait droit partiellement", html)
 
     def test_render_depot_no_signature_leaves_space_empty(self) -> None:
         depot = GrievanceDepot(

@@ -67,7 +67,7 @@ class TemplateRenderer:
             "installation": depot.installation,
             "service": depot.service,
             "etablissement": depot.etablissement,
-            "date_depot": depot.date or get_today_date_fr(),
+            "date_depot": "" if depot.sans_date else (depot.date or get_today_date_fr()),
             "description_grief": depot.description.replace("\n", "<br>"),
             "reclamation_grief": depot.reclamation.replace("\n", "<br>"),
             "logo_base64": self.get_logo_base64(),
