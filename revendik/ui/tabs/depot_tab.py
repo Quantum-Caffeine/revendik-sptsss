@@ -102,6 +102,14 @@ class DepotTab(ttk.Frame):
         ttk.Label(f2, text="Date de dépôt :").grid(row=3, column=0, sticky="w", pady=3)
         self.ent_date = ttk.Entry(f2)
         self.ent_date.grid(row=3, column=1, sticky="ew", pady=3, padx=(5, 0))
+        self.var_sans_date = tk.BooleanVar(value=False)
+        self.chk_sans_date = ttk.Checkbutton(
+            f2,
+            text="Sans date",
+            variable=self.var_sans_date,
+            command=self._on_sans_date_toggle,
+        )
+        self.chk_sans_date.grid(row=3, column=2, sticky="w", pady=3, padx=(8, 0))
         f2.columnconfigure(1, weight=1)
 
         # --- Card 3: Type de grief ---
@@ -173,6 +181,7 @@ class DepotTab(ttk.Frame):
     def get_model(self) -> GrievanceDepot:
         """Construct model from current form fields."""
         sig_choice = self.combo_sig.get()
+        sans_date = self.var_sans_date.get()
         return GrievanceDepot(
             no_grief=self.ent_nogrief.get().strip(),
             nom=self.ent_nom.get().strip(),
@@ -181,12 +190,24 @@ class DepotTab(ttk.Frame):
             installation=self.ent_inst.get().strip(),
             service=self.ent_serv.get().strip(),
             etablissement=self.ent_etab.get().strip(),
-            date=self.ent_date.get().strip(),
+            date="" if sans_date else self.ent_date.get().strip(),
+            sans_date=sans_date,
             type_grief=self.var_type.get(),
             signature_nom="" if is_no_signature(sig_choice) else sig_choice,
             description=self.txt_desc.get("1.0", "end-1c").strip(),
             reclamation=self.txt_recl.get("1.0", "end-1c").strip(),
         )
+
+    def _on_sans_date_toggle(self) -> None:
+        """Enable/disable the date entry when 'Sans date' is toggled."""
+        if self.var_sans_date.get():
+            self.ent_date.configure(state="normal")
+            self._set_entry(self.ent_date, "")
+            self.ent_date.configure(state="disabled")
+        else:
+            self.ent_date.configure(state="normal")
+            if not self.ent_date.get().strip():
+                self._set_entry(self.ent_date, get_today_date_fr())
 
     def populate_form(self, depot: GrievanceDepot) -> None:
         """Populate form with data from model."""
@@ -197,7 +218,14 @@ class DepotTab(ttk.Frame):
         self._set_entry(self.ent_inst, depot.installation)
         self._set_entry(self.ent_serv, depot.service)
         self._set_entry(self.ent_etab, depot.etablissement or self.config.etablissement_defaut)
-        self._set_entry(self.ent_date, depot.date or get_today_date_fr())
+        self.var_sans_date.set(bool(depot.sans_date))
+        if depot.sans_date:
+            self.ent_date.configure(state="normal")
+            self._set_entry(self.ent_date, "")
+            self.ent_date.configure(state="disabled")
+        else:
+            self.ent_date.configure(state="normal")
+            self._set_entry(self.ent_date, depot.date or get_today_date_fr())
         self.var_type.set(depot.type_grief or "Individuel")
         if depot.signature_nom and not is_no_signature(depot.signature_nom):
             self.combo_sig.set(depot.signature_nom)
