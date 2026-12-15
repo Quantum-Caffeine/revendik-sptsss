@@ -17,6 +17,13 @@ class TestModels(unittest.TestCase):
         self.assertEqual(depot.validate(), [])
         self.assertEqual(depot.sanitize_filename(), "Grief_2026-042.pdf")
 
+    def test_depot_syndical_validation_omits_nom(self) -> None:
+        depot = GrievanceDepot(no_grief="2026-042", type_grief="Syndical")
+        self.assertEqual(depot.validate(), [])
+
+        depot_sans_grief = GrievanceDepot(type_grief="Syndical")
+        self.assertTrue(any("numéro de grief" in e.lower() for e in depot_sans_grief.validate()))
+
     def test_depot_serialization_roundtrip(self) -> None:
         depot = GrievanceDepot(
             no_grief="2026-001",
@@ -48,6 +55,66 @@ class TestModels(unittest.TestCase):
         )
         self.assertEqual(retrait_valid.validate(), [])
         self.assertEqual(retrait_valid.sanitize_filename(), "Retrait 2026-001.pdf")
+
+    def test_retrait_syndical_validation_omits_nom(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026/001", type="Syndical")],
+        )
+        self.assertEqual(retrait.validate(), [])
+
+        individuel_sans_nom = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026/001")],
+        )
+        self.assertTrue(any("nom" in e.lower() for e in individuel_sans_nom.validate()))
+
+        mixte = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num="2026/001", nom="Jean", type="Individuel"),
+                GrievanceRetraitItem(num="2026/002", type="Syndical"),
+            ],
+        )
+        self.assertEqual(mixte.validate(), [])
+
+    def test_retrait_type_serialization_roundtrip(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[GrievanceRetraitItem(num="2026-1", type="Syndical")],
+        )
+        loaded = GrievanceRetrait.from_dict(retrait.to_dict())
+        self.assertEqual(loaded.griefs[0].type, "Syndical")
+        self.assertEqual(GrievanceRetrait.from_dict({}).griefs[0].type, "Individuel")
+
+    def test_retrait_legacy_draft_type_falls_back_to_items(self) -> None:
+        legacy = {"griefs": [{"num": "2026-1"}], "type": "Syndical"}
+        loaded = GrievanceRetrait.from_dict(legacy)
+        self.assertEqual(loaded.griefs[0].type, "Syndical")
+
+    def test_many_retraits_use_a_bounded_filename(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num=f"2026-GRIEF-{i:04d}", nom=f"Employé {i}")
+                for i in range(14)
+            ],
+            date_retrait="14 octobre 2026",
+        )
+
+        filename = retrait.sanitize_filename()
+
+        self.assertLessEqual(len(filename), 120)
+        self.assertTrue(filename.startswith("Retrait de griefs multiples - 14 octobre 2026_"))
+        self.assertNotIn("2026-GRIEF", filename)
+        self.assertEqual(len(filename.removesuffix(".pdf").rsplit("_", 1)[-1]), 8)
+        self.assertTrue(filename.endswith(".pdf"))
+
+    def test_multiple_retrait_filename_is_bounded_for_long_dates(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num="2026-001"),
+                GrievanceRetraitItem(num="2026-002"),
+            ],
+            date_retrait="x" * 200,
+        )
+
+        self.assertLessEqual(len(retrait.sanitize_filename()), 120)
 
     def test_retrait_serialization_roundtrip(self) -> None:
         retrait = GrievanceRetrait(

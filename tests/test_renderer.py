@@ -34,6 +34,18 @@ class TestRenderer(unittest.TestCase):
         self.assertIn("Détail du grief<br>Deuxième paragraphe.", html)
         self.assertIn("checked", html)
 
+    def test_render_depot_syndical_shows_dot(self) -> None:
+        depot = GrievanceDepot(
+            no_grief="G-2026-SYND",
+            nom="",
+            no_employe="",
+            type_grief="Syndical",
+        )
+        html = self.renderer.render_depot(depot)
+        self.assertIn("G-2026-SYND", html)
+        self.assertIn('checkbox-box checked"></span><span>Syndical', html)
+        self.assertIn('fill-line text-value">.', html)
+
     def test_render_retrait_html(self) -> None:
         retrait = GrievanceRetrait(
             griefs=[
@@ -63,6 +75,20 @@ class TestRenderer(unittest.TestCase):
         self.assertNotIn("class=\"signature-font\"", html)
         self.assertNotIn("Julie Lemieux</i>", html)
         self.assertIn("G-2026-EMPTY", html)
+
+    def test_render_retrait_syndical_line_has_no_separators_or_dots(self) -> None:
+        retrait = GrievanceRetrait(
+            griefs=[
+                GrievanceRetraitItem(num="2026-12", nom="Lucie", mat="4567"),
+                GrievanceRetraitItem(num="2026-13", type="Syndical"),
+            ],
+            date_retrait="14 octobre 2026",
+        )
+        html = self.renderer.render_retrait(retrait)
+        self.assertIn("<strong>2026-12</strong> &nbsp;|&nbsp; Lucie &nbsp;|&nbsp; #. 4567", html)
+        self.assertIn("<strong>2026-13</strong>\n", html)
+        self.assertNotIn("2026-13</strong> &nbsp;|&nbsp;", html)
+        self.assertNotIn("#. .", html)
 
     def test_render_retrait_no_signature_leaves_space_empty(self) -> None:
         retrait = GrievanceRetrait(

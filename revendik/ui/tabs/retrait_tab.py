@@ -127,25 +127,50 @@ class RetraitTab(ttk.Frame):
         frame = ttk.LabelFrame(self.griefs_container, text=label_text, padding=8)
         frame.pack(fill="x", pady=4)
 
-        # Row 0: N° grief
-        ttk.Label(frame, text="N° de grief :").grid(row=0, column=0, sticky="w", pady=2)
+        # Row 0: Type de grief (par grief)
+        ttk.Label(frame, text="Type :").grid(row=0, column=0, sticky="w", pady=2)
+        var_type = tk.StringVar(value=item.type if item else "Individuel")
+        f_type = ttk.Frame(frame)
+        f_type.grid(row=0, column=1, sticky="w", pady=2, padx=(5, 0))
+        for val in ("Individuel", "Syndical"):
+            ttk.Radiobutton(f_type, text=val, variable=var_type, value=val).pack(
+                side="left", padx=(0, 12)
+            )
+
+        # Row 1: N° grief
+        ttk.Label(frame, text="N° de grief :").grid(row=1, column=0, sticky="w", pady=2)
         ent_num = ttk.Entry(frame)
-        ent_num.grid(row=0, column=1, sticky="ew", pady=2, padx=(5, 0))
+        ent_num.grid(row=1, column=1, sticky="ew", pady=2, padx=(5, 0))
 
-        # Row 1: Nom
-        ttk.Label(frame, text="Nom complet :").grid(row=1, column=0, sticky="w", pady=2)
+        # Row 2: Nom (masqué pour un grief Syndical : sans salarié lié)
+        lbl_nom = ttk.Label(frame, text="Nom complet :")
+        lbl_nom.grid(row=2, column=0, sticky="w", pady=2)
         ent_nom = ttk.Entry(frame)
-        ent_nom.grid(row=1, column=1, sticky="ew", pady=2, padx=(5, 0))
+        ent_nom.grid(row=2, column=1, sticky="ew", pady=2, padx=(5, 0))
 
-        # Row 2: Matricule
-        ttk.Label(frame, text="Matricule :").grid(row=2, column=0, sticky="w", pady=2)
+        # Row 3: Matricule (masqué pour un grief Syndical)
+        lbl_mat = ttk.Label(frame, text="Matricule :")
+        lbl_mat.grid(row=3, column=0, sticky="w", pady=2)
         ent_mat = ttk.Entry(frame)
-        ent_mat.grid(row=2, column=1, sticky="ew", pady=2, padx=(5, 0))
+        ent_mat.grid(row=3, column=1, sticky="ew", pady=2, padx=(5, 0))
 
         frame.columnconfigure(1, weight=1)
 
+        def _toggle_personnel_fields(*_args: Any) -> None:
+            """Cacher ou réafficher Nom/Matricule selon le type choisi."""
+            if var_type.get() == "Individuel":
+                for widget in (lbl_nom, ent_nom, lbl_mat, ent_mat):
+                    widget.grid()
+            else:
+                for widget in (lbl_nom, ent_nom, lbl_mat, ent_mat):
+                    widget.grid_remove()
+
+        var_type.trace_add("write", _toggle_personnel_fields)
+        _toggle_personnel_fields()
+
         row_dict: Dict[str, Any] = {
             "frame": frame,
+            "var_type": var_type,
             "ent_num": ent_num,
             "ent_nom": ent_nom,
             "ent_mat": ent_mat,
@@ -157,7 +182,7 @@ class RetraitTab(ttk.Frame):
                 text="🗑️ Supprimer ce grief",
                 command=lambda r=row_dict: self.remove_grief_row(r),
             )
-            btn_del.grid(row=3, column=1, sticky="e", pady=(4, 0))
+            btn_del.grid(row=4, column=1, sticky="e", pady=(4, 0))
             row_dict["btn_del"] = btn_del
 
         if item:
@@ -212,9 +237,23 @@ class RetraitTab(ttk.Frame):
         items: List[GrievanceRetraitItem] = []
         for row in self.grief_rows:
             num = row["ent_num"].get().strip()
-            nom = row["ent_nom"].get().strip()
-            mat = row["ent_mat"].get().strip()
-            items.append(GrievanceRetraitItem(num=num, nom=nom, mat=mat))
+            type_choisi = row["var_type"].get()
+            # Un grief Syndical n'a pas de salarié lié : ne pas conserver
+            # d'ancienne valeur dans les champs masqués.
+            if type_choisi == "Syndical":
+                nom = ""
+                mat = ""
+            else:
+                nom = row["ent_nom"].get().strip()
+                mat = row["ent_mat"].get().strip()
+            items.append(
+                GrievanceRetraitItem(
+                    num=num,
+                    nom=nom,
+                    mat=mat,
+                    type=type_choisi,
+                )
+            )
 
         sig_choice = self.combo_sig.get()
         return GrievanceRetrait(

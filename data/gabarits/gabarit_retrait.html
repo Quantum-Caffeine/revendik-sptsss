@@ -104,7 +104,11 @@
       <div class="text-value objet-box">
         {% for grief in griefs %}
           <div style="margin-bottom: 4px;">
-            <strong>{{ grief.numero }}</strong> &nbsp;|&nbsp; {{ grief.nom }} &nbsp;|&nbsp; #. {{ grief.matricule }}
+            {% if grief.syndical %}
+              <strong>{{ grief.numero }}</strong>
+            {% else %}
+              <strong>{{ grief.numero }}</strong> &nbsp;|&nbsp; {{ grief.nom }} &nbsp;|&nbsp; #. {{ grief.matricule }}
+            {% endif %}
           </div>
         {% endfor %}
       </div>
