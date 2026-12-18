@@ -14,8 +14,12 @@ from revendik.signatures import SignatureManager
 
 try:
     import tkinter as tk
+    from tkinter import ttk
+    from tkinter import font as tkfont
 except ImportError:  # pragma: no cover
     tk = None
+    ttk = None
+    tkfont = None
 
 
 @unittest.skipIf(tk is None, "Tkinter indisponible")
@@ -111,6 +115,41 @@ class TestDepotModeleUI(unittest.TestCase):
         self.assertEqual(self.tab.txt_recl.get("1.0", "end-1c"), "Demande")
         self.assertEqual(self.tab.combo_categorie.get(), "")
         self.assertEqual(self.tab.combo_modele.get(), "")
+
+    def test_text_areas_use_app_font_and_vertical_scrollbars(self) -> None:
+        from revendik.ui.theme import Theme
+
+        expected_family = Theme.FONT_TEXT_AREA[0]
+        expected_size = Theme.FONT_TEXT_AREA[1]
+        for widget, scrollbar in (
+            (self.tab.txt_desc, self.tab.scroll_desc),
+            (self.tab.txt_recl, self.tab.scroll_recl),
+        ):
+            font = tkfont.Font(font=widget.cget("font"))
+            actual = font.actual()
+            self.assertEqual(actual["family"], expected_family)
+            self.assertEqual(int(actual["size"]), expected_size)
+            self.assertNotEqual(actual["family"].lower(), "courier")
+            self.assertIsInstance(scrollbar, ttk.Scrollbar)
+            self.assertEqual(str(scrollbar.cget("orient")), "vertical")
+            self.assertTrue(widget.cget("yscrollcommand"))
+
+    def test_text_areas_are_in_vertical_paned_window(self) -> None:
+        self.assertIsInstance(self.tab.paned_textes, ttk.PanedWindow)
+        self.assertEqual(str(self.tab.paned_textes.cget("orient")), "vertical")
+        self.assertEqual(len(self.tab.paned_textes.panes()), 2)
+        self.assertEqual(self.tab.txt_desc.winfo_manager(), "pack")
+        self.assertEqual(self.tab.txt_recl.winfo_manager(), "pack")
+
+    def test_scrollable_content_stretches_when_window_grows(self) -> None:
+        self.root.deiconify()
+        self.root.geometry("740x820")
+        self.root.update_idletasks()
+        self.root.update()
+        canvas_height = self.tab.scroll_frame.canvas.winfo_height()
+        content_height = self.tab.scroll_frame.scrollable_content.winfo_height()
+        self.assertGreater(canvas_height, 0)
+        self.assertGreaterEqual(content_height, canvas_height)
 
 
 if __name__ == "__main__":

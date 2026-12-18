@@ -155,15 +155,50 @@ class DepotTab(ttk.Frame):
 
         # --- Card 6: Description & Réclamation ---
         f5 = ttk.LabelFrame(content, text=" 📝 Description & Réclamation ", padding=10)
-        f5.pack(fill="x", padx=12, pady=6)
+        f5.pack(fill="both", expand=True, padx=12, pady=6)
 
-        ttk.Label(f5, text="Description du grief (Détails) :").pack(anchor="w", pady=(2, 2))
-        self.txt_desc = tk.Text(f5, height=7, wrap="word", relief="solid", borderwidth=1)
-        self.txt_desc.pack(fill="x", expand=True, pady=(0, 8))
+        self.paned_textes = ttk.PanedWindow(f5, orient="vertical")
+        self.paned_textes.pack(fill="both", expand=True)
 
-        ttk.Label(f5, text="Réclamation (Correctifs demandés) :").pack(anchor="w", pady=(2, 2))
-        self.txt_recl = tk.Text(f5, height=5, wrap="word", relief="solid", borderwidth=1)
-        self.txt_recl.pack(fill="x", expand=True, pady=(0, 4))
+        desc_frame = ttk.Frame(self.paned_textes)
+        ttk.Label(desc_frame, text="Description du grief (Détails) :").pack(anchor="w", pady=(2, 2))
+        desc_container = ttk.Frame(desc_frame)
+        desc_container.pack(fill="both", expand=True, pady=(0, 8))
+        self.txt_desc = tk.Text(
+            desc_container,
+            height=7,
+            wrap="word",
+            relief="solid",
+            borderwidth=1,
+            font=Theme.FONT_TEXT_AREA,
+            foreground=Theme.TEXT_MAIN,
+            background=Theme.BG_CARD,
+        )
+        self.scroll_desc = ttk.Scrollbar(desc_container, orient="vertical", command=self.txt_desc.yview)
+        self.txt_desc.configure(yscrollcommand=self.scroll_desc.set)
+        self.txt_desc.pack(side="left", fill="both", expand=True)
+        self.scroll_desc.pack(side="right", fill="y")
+        self.paned_textes.add(desc_frame, weight=1)
+
+        recl_frame = ttk.Frame(self.paned_textes)
+        ttk.Label(recl_frame, text="Réclamation (Correctifs demandés) :").pack(anchor="w", pady=(2, 2))
+        recl_container = ttk.Frame(recl_frame)
+        recl_container.pack(fill="both", expand=True, pady=(0, 4))
+        self.txt_recl = tk.Text(
+            recl_container,
+            height=5,
+            wrap="word",
+            relief="solid",
+            borderwidth=1,
+            font=Theme.FONT_TEXT_AREA,
+            foreground=Theme.TEXT_MAIN,
+            background=Theme.BG_CARD,
+        )
+        self.scroll_recl = ttk.Scrollbar(recl_container, orient="vertical", command=self.txt_recl.yview)
+        self.txt_recl.configure(yscrollcommand=self.scroll_recl.set)
+        self.txt_recl.pack(side="left", fill="both", expand=True)
+        self.scroll_recl.pack(side="right", fill="y")
+        self.paned_textes.add(recl_frame, weight=1)
 
         # --- Action Buttons ---
         act_frame = ttk.Frame(content)
