@@ -37,6 +37,7 @@ class PathManager:
             "exports_retraits": os.path.join(self.base_dir, "exports", "retraits de grief"),
         }
         self.config_file = os.path.join(self.base_dir, "config", "config.json")
+        self.modeles_griefs_file = os.path.join(asset_base, "data", "modeles_griefs.json")
         self.ensure_dirs()
 
     def ensure_dirs(self) -> None:

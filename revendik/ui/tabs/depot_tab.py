@@ -3,10 +3,12 @@
 import os
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+from tkinter import font as tkfont
 from typing import Callable, Optional
 
 from revendik.config import AppConfig, PathManager, get_today_date_fr, open_folder
 from revendik.drafts import DraftManager
+from revendik.modeles_griefs import CategorieModeles, ModeleGrief, find_modele, load_modeles_griefs
 from revendik.models import GrievanceDepot
 from revendik.pdf import PDFGenerator
 from revendik.renderer import TemplateRenderer
@@ -39,6 +41,8 @@ class DepotTab(ttk.Frame):
         self.sig_manager = sig_manager
         self.draft_manager = draft_manager
         self.set_status = set_status
+        self._categories_modeles: list[CategorieModeles] = load_modeles_griefs(paths=self.paths)
+        self._modele_courant: str = ""
 
         self._build_ui()
         self.reset_form()
@@ -120,23 +124,97 @@ class DepotTab(ttk.Frame):
             r = ttk.Radiobutton(f3, text=val, variable=self.var_type, value=val)
             r.pack(side="left", padx=15)
 
-        # --- Card 4: Signature ---
+        # --- Card 4: Modèle de grief ---
+        f_modele = ttk.LabelFrame(content, text=" 📋 Modèle de grief ", padding=10)
+        f_modele.pack(fill="x", padx=12, pady=6)
+
+        ttk.Label(f_modele, text="Catégorie :").grid(row=0, column=0, sticky="w", pady=3)
+        self.combo_categorie = ttk.Combobox(
+            f_modele,
+            state="readonly",
+            values=[c.nom for c in self._categories_modeles],
+        )
+        self.combo_categorie.grid(row=0, column=1, sticky="ew", pady=3, padx=(5, 0))
+        self.combo_categorie.bind("<<ComboboxSelected>>", self._on_categorie_selected)
+
+        ttk.Label(f_modele, text="Modèle :").grid(row=1, column=0, sticky="w", pady=3)
+        self.combo_modele = ttk.Combobox(f_modele, state="readonly")
+        self.combo_modele.grid(row=1, column=1, sticky="ew", pady=3, padx=(5, 0))
+        self.combo_modele.bind("<<ComboboxSelected>>", self._on_modele_selected)
+
+        self.btn_effacer_modele = ttk.Button(
+            f_modele, text="Effacer les champs", command=self.clear_modele_fields
+        )
+        self.btn_effacer_modele.grid(row=1, column=2, sticky="e", pady=3, padx=(6, 0))
+        f_modele.columnconfigure(1, weight=1)
+
+        # --- Card 5: Signature ---
         f4 = ttk.LabelFrame(content, text=" ✍️ Signature de l'agent syndical ", padding=10)
         f4.pack(fill="x", padx=12, pady=6)
         self.combo_sig = ttk.Combobox(f4, state="readonly")
         self.combo_sig.pack(fill="x", expand=True)
 
-        # --- Card 5: Description & Réclamation ---
+        # --- Card 6: Description & Réclamation ---
         f5 = ttk.LabelFrame(content, text=" 📝 Description & Réclamation ", padding=10)
         f5.pack(fill="x", padx=12, pady=6)
 
-        ttk.Label(f5, text="Description du grief (Détails) :").pack(anchor="w", pady=(2, 2))
-        self.txt_desc = tk.Text(f5, height=7, wrap="word", relief="solid", borderwidth=1)
-        self.txt_desc.pack(fill="x", expand=True, pady=(0, 8))
+        self._resize_states: dict[str, dict] = {}
 
-        ttk.Label(f5, text="Réclamation (Correctifs demandés) :").pack(anchor="w", pady=(2, 2))
-        self.txt_recl = tk.Text(f5, height=5, wrap="word", relief="solid", borderwidth=1)
-        self.txt_recl.pack(fill="x", expand=True, pady=(0, 4))
+        desc_frame = ttk.Frame(f5)
+        desc_frame.pack(fill="x")
+        ttk.Label(desc_frame, text="Description du grief (Détails) :").pack(anchor="w", pady=(2, 2))
+        desc_container = ttk.Frame(desc_frame)
+        desc_container.pack(fill="x", pady=(0, 2))
+        self.txt_desc = tk.Text(
+            desc_container,
+            height=7,
+            wrap="word",
+            relief="solid",
+            borderwidth=1,
+            font=Theme.FONT_TEXT_AREA,
+            foreground=Theme.TEXT_MAIN,
+            background=Theme.BG_CARD,
+        )
+        self.scroll_desc = ttk.Scrollbar(desc_container, orient="vertical", command=self.txt_desc.yview)
+        self.txt_desc.configure(yscrollcommand=self.scroll_desc.set)
+        self.txt_desc.pack(side="left", fill="x", expand=True)
+        self.scroll_desc.pack(side="right", fill="y")
+        self.grip_desc = tk.Frame(
+            desc_frame,
+            height=6,
+            bg=Theme.BORDER_COLOR,
+            cursor="sb_v_double_arrow",
+        )
+        self.grip_desc.pack(fill="x", pady=(0, 8))
+        self._bind_text_resize_handle(self.grip_desc, "desc", self.txt_desc, min_lines=4, max_lines=40)
+
+        recl_frame = ttk.Frame(f5)
+        recl_frame.pack(fill="x")
+        ttk.Label(recl_frame, text="Réclamation (Correctifs demandés) :").pack(anchor="w", pady=(2, 2))
+        recl_container = ttk.Frame(recl_frame)
+        recl_container.pack(fill="x", pady=(0, 2))
+        self.txt_recl = tk.Text(
+            recl_container,
+            height=5,
+            wrap="word",
+            relief="solid",
+            borderwidth=1,
+            font=Theme.FONT_TEXT_AREA,
+            foreground=Theme.TEXT_MAIN,
+            background=Theme.BG_CARD,
+        )
+        self.scroll_recl = ttk.Scrollbar(recl_container, orient="vertical", command=self.txt_recl.yview)
+        self.txt_recl.configure(yscrollcommand=self.scroll_recl.set)
+        self.txt_recl.pack(side="left", fill="x", expand=True)
+        self.scroll_recl.pack(side="right", fill="y")
+        self.grip_recl = tk.Frame(
+            recl_frame,
+            height=6,
+            bg=Theme.BORDER_COLOR,
+            cursor="sb_v_double_arrow",
+        )
+        self.grip_recl.pack(fill="x", pady=(0, 4))
+        self._bind_text_resize_handle(self.grip_recl, "recl", self.txt_recl, min_lines=4, max_lines=40)
 
         # --- Action Buttons ---
         act_frame = ttk.Frame(content)
@@ -159,6 +237,52 @@ class DepotTab(ttk.Frame):
         self.btn_generate.pack(side="right", fill="x", expand=True, padx=(6, 0))
 
         self.scroll_frame.bind_child_mousewheel(content)
+
+    def _bind_text_resize_handle(
+        self,
+        handle: tk.Widget,
+        key: str,
+        text_widget: tk.Text,
+        min_lines: int,
+        max_lines: int,
+    ) -> None:
+        """Attach an independent vertical resize handle below a text area."""
+        linespace = tkfont.Font(font=text_widget.cget("font")).metrics("linespace") or 16
+        self._resize_states[key] = {
+            "widget": text_widget,
+            "start_y": 0,
+            "start_height": int(text_widget.cget("height")),
+            "linespace": max(1, linespace),
+            "min": min_lines,
+            "max": max_lines,
+        }
+        handle.bind("<ButtonPress-1>", lambda e, k=key: self._on_handle_press(k, e))
+        handle.bind("<B1-Motion>", lambda e, k=key: self._on_handle_drag(k, e))
+        handle.bind("<ButtonRelease-1>", lambda e, k=key: self._on_handle_release(k, e))
+        handle.bind("<Enter>", lambda e, h=handle: h.configure(bg="#94a3b8"))
+        handle.bind("<Leave>", lambda e, h=handle: h.configure(bg=Theme.BORDER_COLOR))
+
+    def _on_handle_press(self, key: str, event: tk.Event) -> str:
+        """Record the starting position before dragging a resize handle."""
+        state = self._resize_states[key]
+        state["start_y"] = event.y_root
+        state["start_height"] = int(state["widget"].cget("height"))
+        return "break"
+
+    def _on_handle_drag(self, key: str, event: tk.Event) -> str:
+        """Resize only the text area associated with the dragged handle."""
+        state = self._resize_states[key]
+        delta_lines = int(round((event.y_root - state["start_y"]) / state["linespace"]))
+        new_height = state["start_height"] + delta_lines
+        new_height = max(state["min"], min(state["max"], new_height))
+        widget = state["widget"]
+        if int(widget.cget("height")) != new_height:
+            widget.configure(height=new_height)
+            self.scroll_frame.refresh_scrollregion()
+        return "break"
+
+    def _on_handle_release(self, key: str, _event: tk.Event) -> str:
+        return "break"
 
     def update_signatures_list(self) -> None:
         """Refresh signatures dropdown with 'Aucune signature' option."""
@@ -235,6 +359,68 @@ class DepotTab(ttk.Frame):
         self.txt_desc.insert("1.0", depot.description)
         self.txt_recl.delete("1.0", tk.END)
         self.txt_recl.insert("1.0", depot.reclamation)
+        self._reset_modele_selectors()
+
+    def _on_categorie_selected(self, _event=None) -> None:
+        """Update the model list for the selected category."""
+        categorie_nom = self.combo_categorie.get()
+        modeles: list[str] = []
+        for categorie in self._categories_modeles:
+            if categorie.nom == categorie_nom:
+                modeles = [m.nom for m in categorie.modeles]
+                break
+        self.combo_modele["values"] = modeles
+        self.combo_modele.set("")
+        self._modele_courant = ""
+
+    def _on_modele_selected(self, _event=None) -> None:
+        """Pre-fill Description and Réclamation with the selected model."""
+        modele: Optional[ModeleGrief] = find_modele(
+            self._categories_modeles, self.combo_categorie.get(), self.combo_modele.get()
+        )
+        if modele is None:
+            return
+        desc_actuelle = self.txt_desc.get("1.0", "end-1c").strip()
+        recl_actuelle = self.txt_recl.get("1.0", "end-1c").strip()
+        if (
+            (desc_actuelle and desc_actuelle != modele.description.strip())
+            or (recl_actuelle and recl_actuelle != modele.reclamation.strip())
+        ):
+            if not messagebox.askyesno(
+                "Remplacer le contenu",
+                "Les champs « Description du grief » et/ou « Réclamation » contiennent déjà du texte.\n\n"
+                f"Voulez-vous les remplacer par le modèle « {modele.nom} » ?",
+            ):
+                self.combo_modele.set(self._modele_courant)
+                return
+        self.txt_desc.delete("1.0", tk.END)
+        self.txt_desc.insert("1.0", modele.description)
+        self.txt_recl.delete("1.0", tk.END)
+        self.txt_recl.insert("1.0", modele.reclamation)
+        self._modele_courant = modele.nom
+        self.set_status(f"Modèle de grief chargé : {modele.nom}")
+
+    def clear_modele_fields(self) -> None:
+        """Clear Description/Réclamation and reset model selectors."""
+        desc_actuelle = self.txt_desc.get("1.0", "end-1c").strip()
+        recl_actuelle = self.txt_recl.get("1.0", "end-1c").strip()
+        if desc_actuelle or recl_actuelle:
+            if not messagebox.askyesno(
+                "Effacer les champs",
+                "Voulez-vous effacer la Description du grief et la Réclamation ?",
+            ):
+                return
+        self.txt_desc.delete("1.0", tk.END)
+        self.txt_recl.delete("1.0", tk.END)
+        self._reset_modele_selectors()
+        self.set_status("Champs Description et Réclamation effacés.")
+
+    def _reset_modele_selectors(self) -> None:
+        """Reset model selectors to 'no model selected'."""
+        self.combo_categorie.set("")
+        self.combo_modele["values"] = []
+        self.combo_modele.set("")
+        self._modele_courant = ""
 
     @staticmethod
     def _set_entry(entry: ttk.Entry, value: str) -> None:

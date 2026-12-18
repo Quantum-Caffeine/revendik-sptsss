@@ -18,10 +18,7 @@ class ScrollableFrame(ttk.Frame):
         self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.scrollable_content = ttk.Frame(self.canvas)
 
-        self.scrollable_content.bind(
-            "<Configure>",
-            lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
-        )
+        self.scrollable_content.bind("<Configure>", self._on_content_configure)
 
         self.canvas_window = self.canvas.create_window(
             (0, 0), window=self.scrollable_content, anchor="nw"
@@ -35,9 +32,35 @@ class ScrollableFrame(ttk.Frame):
 
         self._bind_mousewheel(self)
 
+    def _on_content_configure(self, _event: tk.Event | None = None) -> None:
+        """Update scrollregion and allow content to stretch with the canvas."""
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        self._sync_window_height()
+
     def _on_canvas_configure(self, event: tk.Event) -> None:
         """Keep the internal frame width matching canvas width."""
         self.canvas.itemconfig(self.canvas_window, width=event.width)
+        self._sync_window_height(event.height)
+
+    def refresh_scrollregion(self) -> None:
+        """Recompute content height and scrollregion after a child height change."""
+        self.scrollable_content.update_idletasks()
+        self._sync_window_height()
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _sync_window_height(self, canvas_height: int | None = None) -> None:
+        """Make the internal frame at least as tall as the visible canvas.
+
+        Le contenu garde sa hauteur naturelle (défilement) mais peut s'étirer
+        lorsque la fenêtre est agrandie, afin que les widgets extensibles
+        (ex. PanedWindow) profitent de l'espace supplémentaire.
+        """
+        if canvas_height is None:
+            canvas_height = self.canvas.winfo_height()
+        target = max(canvas_height, self.scrollable_content.winfo_reqheight())
+        current = self.canvas.itemcget(self.canvas_window, "height")
+        if not current or int(float(current)) != target:
+            self.canvas.itemconfig(self.canvas_window, height=target)
 
     def _bind_mousewheel(self, widget: tk.Widget) -> None:
         """Recursively bind mouse wheel to widget and children."""

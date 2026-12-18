@@ -23,6 +23,7 @@ class Theme:
     FONT_SUBTITLE = ("Segoe UI", 10, "bold")
     FONT_BODY = ("Segoe UI", 9)
     FONT_LABEL = ("Segoe UI", 9, "bold")
+    FONT_TEXT_AREA = ("Segoe UI", 10)
     FONT_BUTTON = ("Segoe UI", 10, "bold")
     FONT_SMALL = ("Segoe UI", 8)
 
