@@ -107,13 +107,15 @@ revendik-sptsss/
 │   └── signatures/          # Fichiers de signatures et métadonnées
 ├── data/
 │   ├── gabarits/            # Modèles HTML (gabarit.html, gabarit_retrait.html)
-│   └── images/              # Logos officiels (SPTSSS logo, logo_revendik)
+│   ├── images/              # Logos officiels (SPTSSS logo, logo_revendik)
+│   └── modeles_griefs.json  # Modèles de grief prédéfinis (catégories, description, réclamation)
 ├── exports/                 # Dossier d'exportation des PDF générés
 │   ├── griefs/
 │   └── retraits de grief/
 ├── revendik/                # Package Python modulaire
 │   ├── config.py            # Chemins et chargement de configuration
 │   ├── models.py            # Modèles de données typés et validations
+│   ├── modeles_griefs.py    # Chargement des modèles de grief prédéfinis
 │   ├── renderer.py          # Moteur de rendu de gabarits Jinja2
 │   ├── pdf.py               # Détection de navigateur et conversion PDF
 │   ├── signatures.py        # Gestion et calculs de coordonnées de signature

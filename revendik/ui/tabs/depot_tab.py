@@ -7,6 +7,7 @@ from typing import Callable, Optional
 
 from revendik.config import AppConfig, PathManager, get_today_date_fr, open_folder
 from revendik.drafts import DraftManager
+from revendik.modeles_griefs import CategorieModeles, ModeleGrief, find_modele, load_modeles_griefs
 from revendik.models import GrievanceDepot
 from revendik.pdf import PDFGenerator
 from revendik.renderer import TemplateRenderer
@@ -39,6 +40,8 @@ class DepotTab(ttk.Frame):
         self.sig_manager = sig_manager
         self.draft_manager = draft_manager
         self.set_status = set_status
+        self._categories_modeles: list[CategorieModeles] = load_modeles_griefs(paths=self.paths)
+        self._modele_courant: str = ""
 
         self._build_ui()
         self.reset_form()
@@ -120,13 +123,37 @@ class DepotTab(ttk.Frame):
             r = ttk.Radiobutton(f3, text=val, variable=self.var_type, value=val)
             r.pack(side="left", padx=15)
 
-        # --- Card 4: Signature ---
+        # --- Card 4: Modèle de grief ---
+        f_modele = ttk.LabelFrame(content, text=" 📋 Modèle de grief ", padding=10)
+        f_modele.pack(fill="x", padx=12, pady=6)
+
+        ttk.Label(f_modele, text="Catégorie :").grid(row=0, column=0, sticky="w", pady=3)
+        self.combo_categorie = ttk.Combobox(
+            f_modele,
+            state="readonly",
+            values=[c.nom for c in self._categories_modeles],
+        )
+        self.combo_categorie.grid(row=0, column=1, sticky="ew", pady=3, padx=(5, 0))
+        self.combo_categorie.bind("<<ComboboxSelected>>", self._on_categorie_selected)
+
+        ttk.Label(f_modele, text="Modèle :").grid(row=1, column=0, sticky="w", pady=3)
+        self.combo_modele = ttk.Combobox(f_modele, state="readonly")
+        self.combo_modele.grid(row=1, column=1, sticky="ew", pady=3, padx=(5, 0))
+        self.combo_modele.bind("<<ComboboxSelected>>", self._on_modele_selected)
+
+        self.btn_effacer_modele = ttk.Button(
+            f_modele, text="Effacer les champs", command=self.clear_modele_fields
+        )
+        self.btn_effacer_modele.grid(row=1, column=2, sticky="e", pady=3, padx=(6, 0))
+        f_modele.columnconfigure(1, weight=1)
+
+        # --- Card 5: Signature ---
         f4 = ttk.LabelFrame(content, text=" ✍️ Signature de l'agent syndical ", padding=10)
         f4.pack(fill="x", padx=12, pady=6)
         self.combo_sig = ttk.Combobox(f4, state="readonly")
         self.combo_sig.pack(fill="x", expand=True)
 
-        # --- Card 5: Description & Réclamation ---
+        # --- Card 6: Description & Réclamation ---
         f5 = ttk.LabelFrame(content, text=" 📝 Description & Réclamation ", padding=10)
         f5.pack(fill="x", padx=12, pady=6)
 
@@ -235,6 +262,68 @@ class DepotTab(ttk.Frame):
         self.txt_desc.insert("1.0", depot.description)
         self.txt_recl.delete("1.0", tk.END)
         self.txt_recl.insert("1.0", depot.reclamation)
+        self._reset_modele_selectors()
+
+    def _on_categorie_selected(self, _event=None) -> None:
+        """Update the model list for the selected category."""
+        categorie_nom = self.combo_categorie.get()
+        modeles: list[str] = []
+        for categorie in self._categories_modeles:
+            if categorie.nom == categorie_nom:
+                modeles = [m.nom for m in categorie.modeles]
+                break
+        self.combo_modele["values"] = modeles
+        self.combo_modele.set("")
+        self._modele_courant = ""
+
+    def _on_modele_selected(self, _event=None) -> None:
+        """Pre-fill Description and Réclamation with the selected model."""
+        modele: Optional[ModeleGrief] = find_modele(
+            self._categories_modeles, self.combo_categorie.get(), self.combo_modele.get()
+        )
+        if modele is None:
+            return
+        desc_actuelle = self.txt_desc.get("1.0", "end-1c").strip()
+        recl_actuelle = self.txt_recl.get("1.0", "end-1c").strip()
+        if (
+            (desc_actuelle and desc_actuelle != modele.description.strip())
+            or (recl_actuelle and recl_actuelle != modele.reclamation.strip())
+        ):
+            if not messagebox.askyesno(
+                "Remplacer le contenu",
+                "Les champs « Description du grief » et/ou « Réclamation » contiennent déjà du texte.\n\n"
+                f"Voulez-vous les remplacer par le modèle « {modele.nom} » ?",
+            ):
+                self.combo_modele.set(self._modele_courant)
+                return
+        self.txt_desc.delete("1.0", tk.END)
+        self.txt_desc.insert("1.0", modele.description)
+        self.txt_recl.delete("1.0", tk.END)
+        self.txt_recl.insert("1.0", modele.reclamation)
+        self._modele_courant = modele.nom
+        self.set_status(f"Modèle de grief chargé : {modele.nom}")
+
+    def clear_modele_fields(self) -> None:
+        """Clear Description/Réclamation and reset model selectors."""
+        desc_actuelle = self.txt_desc.get("1.0", "end-1c").strip()
+        recl_actuelle = self.txt_recl.get("1.0", "end-1c").strip()
+        if desc_actuelle or recl_actuelle:
+            if not messagebox.askyesno(
+                "Effacer les champs",
+                "Voulez-vous effacer la Description du grief et la Réclamation ?",
+            ):
+                return
+        self.txt_desc.delete("1.0", tk.END)
+        self.txt_recl.delete("1.0", tk.END)
+        self._reset_modele_selectors()
+        self.set_status("Champs Description et Réclamation effacés.")
+
+    def _reset_modele_selectors(self) -> None:
+        """Reset model selectors to 'no model selected'."""
+        self.combo_categorie.set("")
+        self.combo_modele["values"] = []
+        self.combo_modele.set("")
+        self._modele_courant = ""
 
     @staticmethod
     def _set_entry(entry: ttk.Entry, value: str) -> None:
