@@ -99,6 +99,28 @@ class TestModelesGriefs(unittest.TestCase):
         self.assertIn("JOUR MOIS ANNÉE", absenteisme.reclamation)
         self.assertTrue(absenteisme.reclamation.endswith("Je réclame que l’arbitre rende toute autre ordonnance jugée utile."))
 
+    def test_final_reclamation_sentence_is_separate_paragraph(self) -> None:
+        for categorie in self.categories:
+            for modele in categorie.modeles:
+                with self.subTest(modele=modele.nom):
+                    paragraphs = modele.reclamation.split("\n\n")
+                    self.assertEqual(len(paragraphs), 2)
+                    final = paragraphs[-1]
+                    self.assertRegex(final, r"^(Le Syndicat r[ée]clame|Je r[ée]clame) que l’arbitre ")
+                    self.assertTrue(final.endswith("utile."))
+                    self.assertTrue(paragraphs[0].endswith("autres droits dévolus."))
+
+    def test_renderer_converts_paragraph_break_to_br_pair(self) -> None:
+        from revendik.config import PathManager
+        from revendik.models import GrievanceDepot
+        from revendik.renderer import TemplateRenderer
+
+        modele = find_modele(self.categories, "Reconnaissance", "Reconnaissance d’Expérience")
+        assert modele is not None
+        depot = GrievanceDepot(no_grief="2026-P", nom="Test", reclamation=modele.reclamation)
+        html = TemplateRenderer(PathManager()).render_depot(depot)
+        self.assertIn("autres droits dévolus.<br><br>Je réclame que l’arbitre", html)
+
     def test_load_returns_empty_list_on_missing_or_invalid_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(load_modeles_griefs(path=os.path.join(tmp, "absent.json")), [])
