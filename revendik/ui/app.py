@@ -2,11 +2,12 @@
 
 import os
 import platform
+import queue
 import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
-from typing import Optional
+from typing import Any, Optional, Tuple
 from PIL import Image, ImageTk
 
 from revendik import __version__
@@ -63,6 +64,9 @@ class RevendikApp:
         self.sig_manager = SignatureManager(self.paths)
         self.draft_manager = DraftManager(self.paths)
 
+        self._ui_events: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
+        self._ui_poll_after_id: Optional[str] = None
+
         # Apply styling
         self.style = apply_theme(self.root)
 
@@ -72,6 +76,48 @@ class RevendikApp:
         self._build_main_notebook()
 
         self.set_status("Application prête. Bienvenue sur Revendik-SPTSSS.")
+        self._schedule_ui_poll()
+
+    def _schedule_ui_poll(self) -> None:
+        """Schedule the main-thread event pump used by background workers."""
+        try:
+            self._ui_poll_after_id = self.root.after(80, self._poll_ui_events)
+        except Exception:
+            self._ui_poll_after_id = None
+
+    def _poll_ui_events(self) -> None:
+        """Drain background worker events on the Tk main thread."""
+        self._ui_poll_after_id = None
+        while True:
+            try:
+                event, payload = self._ui_events.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                self._dispatch_ui_event(event, payload)
+            except Exception:
+                pass
+        self._schedule_ui_poll()
+
+    def _dispatch_ui_event(self, event: str, payload: Any) -> None:
+        if event == "update_result":
+            result, manual = payload
+            self._handle_update_result(result, manual)
+        elif event == "update_progress":
+            progress, downloaded, total = payload
+            progress.update_progress(downloaded, total)
+        elif event == "update_ready":
+            self._on_update_ready(payload)
+        elif event == "update_error":
+            progress, message = payload
+            self._on_update_error(progress, message)
+        elif event == "git_pull_done":
+            ok, output, release_url = payload
+            self._on_git_pull_done(ok, output, release_url)
+
+    def _post_ui_event(self, event: str, payload: Any) -> None:
+        """Thread-safe notification to the Tk main thread."""
+        self._ui_events.put((event, payload))
 
     def set_status(self, message: str) -> None:
         """Update bottom status bar message."""
@@ -292,10 +338,7 @@ class RevendikApp:
                 result = UpdateCheckResult(
                     status="error", current_version=__version__, error=str(exc)
                 )
-            try:
-                self.root.after(0, lambda: self._handle_update_result(result, manual))
-            except Exception:
-                pass
+            self._post_ui_event("update_result", (result, manual))
 
         threading.Thread(target=worker, daemon=True, name="verification-maj").start()
 
@@ -349,10 +392,7 @@ class RevendikApp:
         install_dir = get_install_dir(self.paths.base_dir)
 
         def on_progress(downloaded: int, total: int) -> None:
-            try:
-                self.root.after(0, lambda d=downloaded, t=total: progress.update_progress(d, t))
-            except Exception:
-                pass
+            self._post_ui_event("update_progress", (progress, downloaded, total))
 
         def worker() -> None:
             try:
@@ -361,16 +401,9 @@ class RevendikApp:
                 )
                 launch_update_script(script_path)
             except Exception as exc:
-                message = str(exc)
-                try:
-                    self.root.after(0, lambda: self._on_update_error(progress, message))
-                except Exception:
-                    pass
+                self._post_ui_event("update_error", (progress, str(exc)))
                 return
-            try:
-                self.root.after(0, lambda: self._on_update_ready(progress))
-            except Exception:
-                pass
+            self._post_ui_event("update_ready", progress)
 
         threading.Thread(target=worker, daemon=True, name="installation-maj").start()
 
@@ -402,12 +435,7 @@ class RevendikApp:
                     ok, output = run_git_pull(base_dir)
                 except Exception as exc:  # pragma: no cover - garde-fou
                     ok, output = False, str(exc)
-                try:
-                    self.root.after(
-                        0, lambda: self._on_git_pull_done(ok, output, update.release.html_url)
-                    )
-                except Exception:
-                    pass
+                self._post_ui_event("git_pull_done", (ok, output, update.release.html_url))
 
             threading.Thread(target=worker, daemon=True, name="git-pull").start()
             return
