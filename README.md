@@ -2,7 +2,7 @@
 
 Application de gestion, de dépôt et de retrait de griefs pour le **SPTSSS** (*Syndicat des professionnelles et professionnels du milieu de la santé et des services sociaux de la Capitale-Nationale*).
 
-Version actuelle : **2.2.0**.
+Version actuelle : **2.3.0**.
 
 ---
 
@@ -11,7 +11,7 @@ Version actuelle : **2.2.0**.
 Un exécutable Windows prêt à l'emploi est publié dans les [releases GitHub](https://github.com/Quantum-Caffeine/revendik-sptsss/releases) :
 
 1. Ouvrez la [dernière release](https://github.com/Quantum-Caffeine/revendik-sptsss/releases/latest).
-2. Téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.2.0-Windows.zip`).
+2. Téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.3.0-Windows.zip`).
 3. Décompressez l'archive et lancez `Revendik-SPTSSS.exe`. Aucune installation de Python n'est requise.
 
 Pour utiliser l'application depuis les sources (Windows, macOS ou Linux), suivez les sections [Prérequis](#prérequis) et [Installation et lancement](#installation-et-lancement-depuis-les-sources).
@@ -19,6 +19,13 @@ Pour utiliser l'application depuis les sources (Windows, macOS ou Linux), suivez
 ---
 
 ## Nouveautés récentes
+
+### Version 2.3.0
+
+- **Vérification des mises à jour au démarrage** : l'application interroge la dernière release GitHub de façon non bloquante (thread, délai court, échec silencieux hors-ligne). Un popup propose de mettre à jour maintenant, d'ouvrir la page de la release ou de le faire plus tard.
+- **Mise à jour depuis les Préférences** : nouvelle section « Mises à jour » avec la case « Vérifier les mises à jour au démarrage » (réglage `verifier_mises_a_jour` dans `config.json`) et le bouton « Vérifier maintenant ».
+- **Mise à jour automatique du binaire Windows** : téléchargement de l'archive de la release avec barre de progression, remplacement de l'exécutable et du README après la fermeture de l'application (la configuration de l'utilisateur est conservée), puis relance automatique.
+- **Mise à jour des sources Python** : exécute `git pull --ff-only` si le dossier est un dépôt git, sinon ouvre la page GitHub de la release.
 
 ### Version 2.2.0
 
