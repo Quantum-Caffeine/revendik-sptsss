@@ -120,6 +120,17 @@ class TestUpdaterUI(unittest.TestCase):
             app._schedule_startup_update_check()
         check_async.assert_called_once_with(manual=False)
 
+    def test_ui_event_queue_dispatches_update_result(self) -> None:
+        from revendik.ui.app import RevendikApp
+        from revendik.updater import UpdateCheckResult
+
+        app = RevendikApp(self.root)
+        app.paths.modeles_griefs_file = PathManager().modeles_griefs_file
+        with patch.object(app, "_handle_update_result") as handler:
+            app._post_ui_event("update_result", (UpdateCheckResult("up_to_date", "2.3.0"), True))
+            app._poll_ui_events()
+            handler.assert_called_once()
+
     def test_git_pull_failure_offers_release_page(self) -> None:
         from revendik.ui.app import RevendikApp
 
