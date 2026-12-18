@@ -58,6 +58,7 @@ class AppConfig:
 
     etablissement_defaut: str = "Santé-Québec - CIUSSS de la Capitale Nationale"
     signature_defaut: str = ""
+    verifier_mises_a_jour: bool = True
     extra: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -72,7 +73,17 @@ class AppConfig:
                             "etablissement_defaut", "Santé-Québec - CIUSSS de la Capitale Nationale"
                         ),
                         signature_defaut=data.get("signature_defaut", ""),
-                        extra={k: v for k, v in data.items() if k not in ("etablissement_defaut", "signature_defaut")},
+                        verifier_mises_a_jour=bool(data.get("verifier_mises_a_jour", True)),
+                        extra={
+                            k: v
+                            for k, v in data.items()
+                            if k
+                            not in (
+                                "etablissement_defaut",
+                                "signature_defaut",
+                                "verifier_mises_a_jour",
+                            )
+                        },
                     )
             except Exception:
                 pass
@@ -83,6 +94,7 @@ class AppConfig:
         data = {
             "etablissement_defaut": self.etablissement_defaut,
             "signature_defaut": self.signature_defaut,
+            "verifier_mises_a_jour": self.verifier_mises_a_jour,
             **self.extra,
         }
         with open(config_path, "w", encoding="utf-8") as f:

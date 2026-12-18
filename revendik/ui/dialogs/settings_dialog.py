@@ -20,15 +20,17 @@ class SettingsDialog(tk.Toplevel):
         config: AppConfig,
         sig_manager: SignatureManager,
         on_save_callback: Callable[[], None],
+        on_check_updates: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent)
         self.paths = paths
         self.config = config
         self.sig_manager = sig_manager
         self.on_save_callback = on_save_callback
+        self.on_check_updates = on_check_updates
 
         self.title("Préférences - Revendik-SPTSSS")
-        self.geometry("540x440")
+        self.geometry("540x560")
         self.resizable(False, False)
         self.transient(parent)
         self.grab_set()
@@ -84,6 +86,24 @@ class SettingsDialog(tk.Toplevel):
         )
         lbl_path.pack(anchor="w", pady=(4, 0))
 
+        # --- Mises à jour ---
+        f_updates = ttk.LabelFrame(self, text=" 🔄 Mises à jour ", padding=12)
+        f_updates.pack(fill="x", **pad)
+
+        self.var_verifier_maj = tk.BooleanVar(value=bool(self.config.verifier_mises_a_jour))
+        ttk.Checkbutton(
+            f_updates,
+            text="Vérifier les mises à jour au démarrage",
+            variable=self.var_verifier_maj,
+        ).pack(side="left")
+
+        self.btn_check_updates = ttk.Button(
+            f_updates,
+            text="Vérifier maintenant",
+            command=self._check_updates_now,
+        )
+        self.btn_check_updates.pack(side="right")
+
         # --- Raccourcis dossiers ---
         f_folders = ttk.LabelFrame(self, text=" 📁 Accès rapide aux dossiers ", padding=12)
         f_folders.pack(fill="x", **pad)
@@ -124,11 +144,20 @@ class SettingsDialog(tk.Toplevel):
             side="right"
         )
 
+    def _check_updates_now(self) -> None:
+        """Lance une vérification manuelle des mises à jour."""
+        if self.on_check_updates is None:
+            return
+        # Libère le grab modal pour que le dialogue de mise à jour soit cliquable.
+        self.grab_release()
+        self.on_check_updates()
+
     def save_settings(self) -> None:
         """Persist settings to disk and invoke callback."""
         self.config.etablissement_defaut = self.ent_etab.get().strip()
         sig_choice = self.combo_sig.get().strip()
         self.config.signature_defaut = "" if is_no_signature(sig_choice) else sig_choice
+        self.config.verifier_mises_a_jour = bool(self.var_verifier_maj.get())
         try:
             self.config.save(self.paths.config_file)
             self.on_save_callback()

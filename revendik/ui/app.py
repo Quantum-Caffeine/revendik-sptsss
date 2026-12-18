@@ -3,6 +3,7 @@
 import os
 import platform
 import sys
+import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 from typing import Optional
@@ -15,6 +16,19 @@ from revendik.pdf import PDFGenerator, detect_browser_info
 from revendik.renderer import TemplateRenderer
 from revendik.signatures import SignatureManager
 from revendik.ui.dialogs.settings_dialog import SettingsDialog
+from revendik.ui.dialogs.update_dialog import UpdateDialog, UpdateProgressDialog
+from revendik.updater import (
+    UpdateCheckResult,
+    UpdateInfo,
+    check_for_update,
+    get_install_dir,
+    is_frozen,
+    is_git_checkout,
+    launch_update_script,
+    open_url,
+    prepare_windows_update,
+    run_git_pull,
+)
 from revendik.ui.tabs.depot_tab import DepotTab
 from revendik.ui.tabs.retrait_tab import RetraitTab
 from revendik.ui.tabs.signatures_tab import SignaturesTab
@@ -225,6 +239,7 @@ class RevendikApp:
             config=self.config,
             sig_manager=self.sig_manager,
             on_save_callback=self._on_settings_saved,
+            on_check_updates=self.check_updates_now,
         )
 
     def _on_settings_saved(self) -> None:
@@ -259,4 +274,165 @@ class RevendikApp:
 
     def run(self) -> None:
         """Start GUI main event loop."""
+        self.root.after(300, self._schedule_startup_update_check)
         self.root.mainloop()
+
+    def _schedule_startup_update_check(self) -> None:
+        """Check for updates shortly after the window appears (if enabled)."""
+        if not getattr(self.config, "verifier_mises_a_jour", True):
+            return
+        self._check_updates_async(manual=False)
+
+    def _check_updates_async(self, manual: bool = False) -> None:
+        """Run the GitHub update check in a background thread."""
+        def worker() -> None:
+            try:
+                result = check_for_update()
+            except Exception as exc:  # pragma: no cover - garde-fou
+                result = UpdateCheckResult(
+                    status="error", current_version=__version__, error=str(exc)
+                )
+            try:
+                self.root.after(0, lambda: self._handle_update_result(result, manual))
+            except Exception:
+                pass
+
+        threading.Thread(target=worker, daemon=True, name="verification-maj").start()
+
+    def check_updates_now(self) -> None:
+        """Manual update check triggered from Preferences."""
+        self._check_updates_async(manual=True)
+
+    def _handle_update_result(self, result: UpdateCheckResult, manual: bool) -> None:
+        if result.status == "update_available" and result.update is not None:
+            self._prompt_update(result.update)
+            return
+        if not manual:
+            return
+        if result.status == "up_to_date":
+            messagebox.showinfo(
+                "Mises à jour",
+                f"Vous utilisez déjà la version la plus récente (v{result.current_version}).",
+            )
+        else:
+            messagebox.showwarning(
+                "Mises à jour",
+                "Impossible de vérifier les mises à jour pour le moment.\n\n"
+                "Vérifiez votre connexion Internet et réessayez.",
+            )
+
+    def _prompt_update(self, update: UpdateInfo) -> None:
+        UpdateDialog(
+            self.root,
+            update=update,
+            on_update_now=lambda: self._start_update_install(update),
+            on_open_release=lambda: open_url(update.release.html_url),
+        )
+
+    def _start_update_install(self, update: UpdateInfo) -> None:
+        if is_frozen() and platform.system() == "Windows":
+            if update.asset is None:
+                messagebox.showinfo(
+                    "Mise à jour",
+                    "Aucun fichier de mise à jour Windows n'est disponible pour cette release.\n\n"
+                    "La page de la release va s'ouvrir dans votre navigateur.",
+                )
+                open_url(update.release.html_url)
+                return
+            self._install_frozen_update(update)
+        else:
+            self._update_from_sources(update)
+
+    def _install_frozen_update(self, update: UpdateInfo) -> None:
+        """Download the release archive and schedule the helper script (frozen exe)."""
+        progress = UpdateProgressDialog(self.root)
+        install_dir = get_install_dir(self.paths.base_dir)
+
+        def on_progress(downloaded: int, total: int) -> None:
+            try:
+                self.root.after(0, lambda d=downloaded, t=total: progress.update_progress(d, t))
+            except Exception:
+                pass
+
+        def worker() -> None:
+            try:
+                script_path = prepare_windows_update(
+                    update, install_dir, progress_callback=on_progress
+                )
+                launch_update_script(script_path)
+            except Exception as exc:
+                message = str(exc)
+                try:
+                    self.root.after(0, lambda: self._on_update_error(progress, message))
+                except Exception:
+                    pass
+                return
+            try:
+                self.root.after(0, lambda: self._on_update_ready(progress))
+            except Exception:
+                pass
+
+        threading.Thread(target=worker, daemon=True, name="installation-maj").start()
+
+    def _on_update_ready(self, progress: UpdateProgressDialog) -> None:
+        progress.destroy()
+        messagebox.showinfo(
+            "Mise à jour prête",
+            "La mise à jour a été téléchargée et va être installée.\n\n"
+            "L'application va se fermer et redémarrer automatiquement dans la nouvelle version.",
+        )
+        self.root.destroy()
+
+    def _on_update_error(self, progress: UpdateProgressDialog, message: str) -> None:
+        progress.destroy()
+        messagebox.showerror(
+            "Échec de la mise à jour",
+            f"Impossible d'installer la mise à jour :\n\n{message}\n\n"
+            "Vous pouvez télécharger la nouvelle version depuis la page GitHub de la release.",
+        )
+
+    def _update_from_sources(self, update: UpdateInfo) -> None:
+        """Update a Python-source installation (git pull) or open the release page."""
+        base_dir = self.paths.base_dir
+        if is_git_checkout(base_dir):
+            self.set_status("Mise à jour via git pull…")
+
+            def worker() -> None:
+                try:
+                    ok, output = run_git_pull(base_dir)
+                except Exception as exc:  # pragma: no cover - garde-fou
+                    ok, output = False, str(exc)
+                try:
+                    self.root.after(
+                        0, lambda: self._on_git_pull_done(ok, output, update.release.html_url)
+                    )
+                except Exception:
+                    pass
+
+            threading.Thread(target=worker, daemon=True, name="git-pull").start()
+            return
+        messagebox.showinfo(
+            "Mise à jour",
+            "Cette installation utilise les sources Python.\n\n"
+            "La page GitHub de la release va s'ouvrir pour télécharger la nouvelle version.",
+        )
+        open_url(update.release.html_url)
+
+    def _on_git_pull_done(self, ok: bool, output: str, release_url: str = "") -> None:
+        if ok:
+            messagebox.showinfo(
+                "Mise à jour",
+                "La mise à jour a été récupérée avec git pull.\n\n"
+                "Redémarrez l'application pour utiliser la nouvelle version.",
+            )
+            self.set_status("Mise à jour récupérée. Redémarrez l'application.")
+        else:
+            self.set_status("Échec de la mise à jour via git pull.")
+            open_page = messagebox.askyesno(
+                "Mise à jour",
+                "La mise à jour automatique via git pull a échoué :\n\n"
+                f"{output}\n\n"
+                "Voulez-vous ouvrir la page GitHub de la release pour la télécharger manuellement ?",
+            )
+            if open_page and release_url:
+                open_url(release_url)

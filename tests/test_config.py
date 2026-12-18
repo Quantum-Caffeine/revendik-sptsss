@@ -38,6 +38,29 @@ class TestConfig(unittest.TestCase):
         formatted = get_today_date_fr(dt)
         self.assertEqual(formatted, "15 octobre 2026")
 
+    def test_verifier_mises_a_jour_default_true_and_roundtrip(self) -> None:
+        cfg_file = os.path.join(self.temp_dir.name, "config", "config.json")
+        cfg = AppConfig()
+        self.assertTrue(cfg.verifier_mises_a_jour)
+
+        cfg.verifier_mises_a_jour = False
+        cfg.save(cfg_file)
+        loaded = AppConfig.load(cfg_file)
+        self.assertFalse(loaded.verifier_mises_a_jour)
+
+        with open(cfg_file, "r", encoding="utf-8") as f:
+            raw = f.read()
+        self.assertIn("verifier_mises_a_jour", raw)
+
+    def test_legacy_config_without_update_setting_enables_check(self) -> None:
+        cfg_file = os.path.join(self.temp_dir.name, "config", "config.json")
+        os.makedirs(os.path.dirname(cfg_file), exist_ok=True)
+        with open(cfg_file, "w", encoding="utf-8") as f:
+            f.write('{"etablissement_defaut": "Test", "signature_defaut": ""}')
+        loaded = AppConfig.load(cfg_file)
+        self.assertTrue(loaded.verifier_mises_a_jour)
+        self.assertEqual(loaded.etablissement_defaut, "Test")
+
 
 if __name__ == "__main__":
     unittest.main()
