@@ -178,5 +178,27 @@ class TestDepotModeleUI(unittest.TestCase):
         self.assertGreaterEqual(content_height, canvas_height)
 
 
+@unittest.skipIf(tk is None, "Tkinter indisponible")
+class TestAppAbout(unittest.TestCase):
+    def test_about_dialog_shows_package_version(self) -> None:
+        from revendik import __version__
+        from revendik.ui.app import RevendikApp
+
+        try:
+            root = tk.Tk()
+            root.withdraw()
+        except tk.TclError as exc:
+            self.skipTest(f"Affichage Tk indisponible: {exc}")
+        try:
+            with patch("revendik.ui.app.messagebox.showinfo") as showinfo:
+                app = RevendikApp(root)
+                app.show_about()
+            showinfo.assert_called_once()
+            message = showinfo.call_args.args[1]
+            self.assertIn(f"Revendik-SPTSSS v{__version__}", message)
+        finally:
+            root.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()

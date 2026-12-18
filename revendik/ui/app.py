@@ -8,6 +8,7 @@ from tkinter import ttk, messagebox
 from typing import Optional
 from PIL import Image, ImageTk
 
+from revendik import __version__
 from revendik.config import AppConfig, PathManager, open_folder
 from revendik.drafts import DraftManager
 from revendik.pdf import PDFGenerator, detect_browser_info
@@ -250,7 +251,7 @@ class RevendikApp:
         """Display about dialog."""
         messagebox.showinfo(
             "À propos de Revendik-SPTSSS",
-            "Revendik-SPTSSS v2.0\n"
+            f"Revendik-SPTSSS v{__version__}\n"
             "Application de dépôt et de retrait de griefs pour le SPTSSS.\n\n"
             "Développé pour les professionnelles et professionnels du milieu de la santé et des services sociaux.\n\n"
             "Architecture modulaire refactorisée.",
