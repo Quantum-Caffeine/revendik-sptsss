@@ -2,9 +2,44 @@
 
 Application de gestion, de dépôt et de retrait de griefs pour le **SPTSSS** (*Syndicat des professionnelles et professionnels du milieu de la santé et des services sociaux de la Capitale-Nationale*).
 
+Version actuelle : **2.2.0**.
+
 ---
 
-## Nouveautés de la version 2.0 (Refonte)
+## Télécharger l'application (Windows)
+
+Un exécutable Windows prêt à l'emploi est publié dans les [releases GitHub](https://github.com/Quantum-Caffeine/revendik-sptsss/releases) :
+
+1. Ouvrez la [dernière release](https://github.com/Quantum-Caffeine/revendik-sptsss/releases/latest).
+2. Téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.2.0-Windows.zip`).
+3. Décompressez l'archive et lancez `Revendik-SPTSSS.exe`. Aucune installation de Python n'est requise.
+
+Pour utiliser l'application depuis les sources (Windows, macOS ou Linux), suivez les sections [Prérequis](#prérequis) et [Installation et lancement](#installation-et-lancement-depuis-les-sources).
+
+---
+
+## Nouveautés récentes
+
+### Version 2.2.0
+
+- **Sélecteur de « Modèle de grief »** dans le formulaire de dépôt : deux listes liées **Catégorie → Modèle** pré-remplissent la « Description du grief » et la « Réclamation ». Une confirmation est demandée avant d'écraser un texte déjà saisi, et un bouton permet d'effacer les champs.
+- **8 modèles prédéfinis** dans `data/modeles_griefs.json`, répartis en 5 catégories (Mesures Disciplinaires, Mesure Administrative, Postes, Allocation de déplacement, Reconnaissance). La phrase finale demandant à l'arbitre de rendre toute autre ordonnance utile est présentée dans son propre paragraphe.
+- **Zones de texte plus confortables** : la Description et la Réclamation utilisent la police de l'application (Segoe UI 10), disposent d'une barre de défilement verticale et peuvent être redimensionnées indépendamment l'une de l'autre grâce à une poignée située sous chaque zone.
+- **Section « À propos »** : affiche désormais la version réelle de l'application.
+
+### Version 2.1.1
+
+- **Option « Sans date »** dans le dépôt de grief : permet de générer un dépôt sans date imprimée.
+- **Nouveau motif de retrait** : « L'Employeur a fait droit partiellement ».
+
+### Version 2.1.0
+
+- **Type de grief par grief au retrait** (Individuel ou Syndical) : les champs nom et matricule sont masqués pour un grief syndical.
+- **Dépôt syndical** sans nom ni matricule, avec un rendu épuré (point à la place du nom de l'employé).
+- **Nommage borné des retraits multiples** : les fichiers sont nommés « Retrait de griefs multiples - date » avec un suffixe unique, même pour un grand nombre de griefs ou une date très longue.
+- **Correctif Tkinter** (compatibilité de l'interface).
+
+### Version 2.0 (Refonte)
 
 - **Interface adaptative et défilement fluide** : Finie la fenêtre tronquée sur les petits écrans d'ordinateurs portables. Les formulaires sont intégrés dans des conteneurs déroulants (*scrollables*) à la molette ou avec barre de défilement.
 - **Liste dynamique pour les retraits** : Possibilité d'ajouter autant de griefs que nécessaire ou d'en retirer dynamiquement plutôt que d'être restreint à 4 cases fixes.
@@ -37,7 +72,7 @@ sudo apt install python3-tk chromium
 
 ---
 
-## Installation et lancement
+## Installation et lancement (depuis les sources)
 
 ### 1. Cloner ou ouvrir le dossier
 Dans un terminal (PowerShell sous Windows, ou Bash sous macOS/Linux) :
@@ -93,6 +128,12 @@ Pour exécuter la suite complète de tests automatisés :
 
 ```bash
 python -m unittest discover -s tests
+```
+
+Avec `pytest` (si installé) :
+
+```bash
+python -m pytest -q
 ```
 
 ---
