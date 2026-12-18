@@ -90,6 +90,15 @@ class TestModelesGriefs(unittest.TestCase):
         self.assertIn("***", reco.description)
         self.assertIn("****", reco.reclamation)
 
+        absenteisme = find_modele(self.categories, "Mesure Administrative", "Absentéisme excessif")
+        assert absenteisme is not None
+        self.assertIn("JOUR MOIS ANNÉE", absenteisme.description)
+        self.assertIn("Attentes relatives au respect de votre contrat de travail", absenteisme.description)
+        self.assertIn("dossier d’employée", absenteisme.description)
+        self.assertIn("Charte des droits et libertés", absenteisme.description)
+        self.assertIn("JOUR MOIS ANNÉE", absenteisme.reclamation)
+        self.assertTrue(absenteisme.reclamation.endswith("Je réclame que l’arbitre rende toute autre ordonnance jugée utile."))
+
     def test_load_returns_empty_list_on_missing_or_invalid_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(load_modeles_griefs(path=os.path.join(tmp, "absent.json")), [])
