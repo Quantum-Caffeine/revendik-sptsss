@@ -42,6 +42,12 @@ class ScrollableFrame(ttk.Frame):
         self.canvas.itemconfig(self.canvas_window, width=event.width)
         self._sync_window_height(event.height)
 
+    def refresh_scrollregion(self) -> None:
+        """Recompute content height and scrollregion after a child height change."""
+        self.scrollable_content.update_idletasks()
+        self._sync_window_height()
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
     def _sync_window_height(self, canvas_height: int | None = None) -> None:
         """Make the internal frame at least as tall as the visible canvas.
 

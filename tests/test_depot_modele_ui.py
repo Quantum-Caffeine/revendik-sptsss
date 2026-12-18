@@ -2,6 +2,7 @@
 
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from revendik.config import AppConfig, PathManager
@@ -134,12 +135,37 @@ class TestDepotModeleUI(unittest.TestCase):
             self.assertEqual(str(scrollbar.cget("orient")), "vertical")
             self.assertTrue(widget.cget("yscrollcommand"))
 
-    def test_text_areas_are_in_vertical_paned_window(self) -> None:
-        self.assertIsInstance(self.tab.paned_textes, ttk.PanedWindow)
-        self.assertEqual(str(self.tab.paned_textes.cget("orient")), "vertical")
-        self.assertEqual(len(self.tab.paned_textes.panes()), 2)
-        self.assertEqual(self.tab.txt_desc.winfo_manager(), "pack")
-        self.assertEqual(self.tab.txt_recl.winfo_manager(), "pack")
+    def _drag_handle(self, key: str, delta_px: float) -> None:
+        start = 100
+        self.tab._on_handle_press(key, SimpleNamespace(y_root=start))
+        self.tab._on_handle_drag(key, SimpleNamespace(y_root=start + delta_px))
+        self.tab._on_handle_release(key, SimpleNamespace(y_root=start + delta_px))
+
+    def test_each_text_area_has_independent_resize_handle(self) -> None:
+        for grip in (self.tab.grip_desc, self.tab.grip_recl):
+            self.assertEqual(str(grip.cget("cursor")), "sb_v_double_arrow")
+            self.assertEqual(grip.winfo_manager(), "pack")
+
+        self.assertEqual(int(self.tab.txt_desc.cget("height")), 7)
+        self.assertEqual(int(self.tab.txt_recl.cget("height")), 5)
+
+        desc_linespace = self.tab._resize_states["desc"]["linespace"]
+        self._drag_handle("desc", 3 * desc_linespace)
+        self.assertEqual(int(self.tab.txt_desc.cget("height")), 10)
+        self.assertEqual(int(self.tab.txt_recl.cget("height")), 5)
+
+        recl_linespace = self.tab._resize_states["recl"]["linespace"]
+        self._drag_handle("recl", 2 * recl_linespace)
+        self.assertEqual(int(self.tab.txt_desc.cget("height")), 10)
+        self.assertEqual(int(self.tab.txt_recl.cget("height")), 7)
+
+        self._drag_handle("desc", -10000)
+        self.assertEqual(int(self.tab.txt_desc.cget("height")), 4)
+        self.assertEqual(int(self.tab.txt_recl.cget("height")), 7)
+
+        self._drag_handle("recl", 10000)
+        self.assertEqual(int(self.tab.txt_desc.cget("height")), 4)
+        self.assertEqual(int(self.tab.txt_recl.cget("height")), 40)
 
     def test_scrollable_content_stretches_when_window_grows(self) -> None:
         self.root.deiconify()

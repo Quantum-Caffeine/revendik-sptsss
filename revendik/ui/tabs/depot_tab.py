@@ -3,6 +3,7 @@
 import os
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+from tkinter import font as tkfont
 from typing import Callable, Optional
 
 from revendik.config import AppConfig, PathManager, get_today_date_fr, open_folder
@@ -155,15 +156,15 @@ class DepotTab(ttk.Frame):
 
         # --- Card 6: Description & Réclamation ---
         f5 = ttk.LabelFrame(content, text=" 📝 Description & Réclamation ", padding=10)
-        f5.pack(fill="both", expand=True, padx=12, pady=6)
+        f5.pack(fill="x", padx=12, pady=6)
 
-        self.paned_textes = ttk.PanedWindow(f5, orient="vertical")
-        self.paned_textes.pack(fill="both", expand=True)
+        self._resize_states: dict[str, dict] = {}
 
-        desc_frame = ttk.Frame(self.paned_textes)
+        desc_frame = ttk.Frame(f5)
+        desc_frame.pack(fill="x")
         ttk.Label(desc_frame, text="Description du grief (Détails) :").pack(anchor="w", pady=(2, 2))
         desc_container = ttk.Frame(desc_frame)
-        desc_container.pack(fill="both", expand=True, pady=(0, 8))
+        desc_container.pack(fill="x", pady=(0, 2))
         self.txt_desc = tk.Text(
             desc_container,
             height=7,
@@ -176,14 +177,22 @@ class DepotTab(ttk.Frame):
         )
         self.scroll_desc = ttk.Scrollbar(desc_container, orient="vertical", command=self.txt_desc.yview)
         self.txt_desc.configure(yscrollcommand=self.scroll_desc.set)
-        self.txt_desc.pack(side="left", fill="both", expand=True)
+        self.txt_desc.pack(side="left", fill="x", expand=True)
         self.scroll_desc.pack(side="right", fill="y")
-        self.paned_textes.add(desc_frame, weight=1)
+        self.grip_desc = tk.Frame(
+            desc_frame,
+            height=6,
+            bg=Theme.BORDER_COLOR,
+            cursor="sb_v_double_arrow",
+        )
+        self.grip_desc.pack(fill="x", pady=(0, 8))
+        self._bind_text_resize_handle(self.grip_desc, "desc", self.txt_desc, min_lines=4, max_lines=40)
 
-        recl_frame = ttk.Frame(self.paned_textes)
+        recl_frame = ttk.Frame(f5)
+        recl_frame.pack(fill="x")
         ttk.Label(recl_frame, text="Réclamation (Correctifs demandés) :").pack(anchor="w", pady=(2, 2))
         recl_container = ttk.Frame(recl_frame)
-        recl_container.pack(fill="both", expand=True, pady=(0, 4))
+        recl_container.pack(fill="x", pady=(0, 2))
         self.txt_recl = tk.Text(
             recl_container,
             height=5,
@@ -196,9 +205,16 @@ class DepotTab(ttk.Frame):
         )
         self.scroll_recl = ttk.Scrollbar(recl_container, orient="vertical", command=self.txt_recl.yview)
         self.txt_recl.configure(yscrollcommand=self.scroll_recl.set)
-        self.txt_recl.pack(side="left", fill="both", expand=True)
+        self.txt_recl.pack(side="left", fill="x", expand=True)
         self.scroll_recl.pack(side="right", fill="y")
-        self.paned_textes.add(recl_frame, weight=1)
+        self.grip_recl = tk.Frame(
+            recl_frame,
+            height=6,
+            bg=Theme.BORDER_COLOR,
+            cursor="sb_v_double_arrow",
+        )
+        self.grip_recl.pack(fill="x", pady=(0, 4))
+        self._bind_text_resize_handle(self.grip_recl, "recl", self.txt_recl, min_lines=4, max_lines=40)
 
         # --- Action Buttons ---
         act_frame = ttk.Frame(content)
@@ -221,6 +237,52 @@ class DepotTab(ttk.Frame):
         self.btn_generate.pack(side="right", fill="x", expand=True, padx=(6, 0))
 
         self.scroll_frame.bind_child_mousewheel(content)
+
+    def _bind_text_resize_handle(
+        self,
+        handle: tk.Widget,
+        key: str,
+        text_widget: tk.Text,
+        min_lines: int,
+        max_lines: int,
+    ) -> None:
+        """Attach an independent vertical resize handle below a text area."""
+        linespace = tkfont.Font(font=text_widget.cget("font")).metrics("linespace") or 16
+        self._resize_states[key] = {
+            "widget": text_widget,
+            "start_y": 0,
+            "start_height": int(text_widget.cget("height")),
+            "linespace": max(1, linespace),
+            "min": min_lines,
+            "max": max_lines,
+        }
+        handle.bind("<ButtonPress-1>", lambda e, k=key: self._on_handle_press(k, e))
+        handle.bind("<B1-Motion>", lambda e, k=key: self._on_handle_drag(k, e))
+        handle.bind("<ButtonRelease-1>", lambda e, k=key: self._on_handle_release(k, e))
+        handle.bind("<Enter>", lambda e, h=handle: h.configure(bg="#94a3b8"))
+        handle.bind("<Leave>", lambda e, h=handle: h.configure(bg=Theme.BORDER_COLOR))
+
+    def _on_handle_press(self, key: str, event: tk.Event) -> str:
+        """Record the starting position before dragging a resize handle."""
+        state = self._resize_states[key]
+        state["start_y"] = event.y_root
+        state["start_height"] = int(state["widget"].cget("height"))
+        return "break"
+
+    def _on_handle_drag(self, key: str, event: tk.Event) -> str:
+        """Resize only the text area associated with the dragged handle."""
+        state = self._resize_states[key]
+        delta_lines = int(round((event.y_root - state["start_y"]) / state["linespace"]))
+        new_height = state["start_height"] + delta_lines
+        new_height = max(state["min"], min(state["max"], new_height))
+        widget = state["widget"]
+        if int(widget.cget("height")) != new_height:
+            widget.configure(height=new_height)
+            self.scroll_frame.refresh_scrollregion()
+        return "break"
+
+    def _on_handle_release(self, key: str, _event: tk.Event) -> str:
+        return "break"
 
     def update_signatures_list(self) -> None:
         """Refresh signatures dropdown with 'Aucune signature' option."""
