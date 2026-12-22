@@ -10,6 +10,7 @@ from revendik.config import AppConfig, PathManager
 from revendik.models import SignatureConfig
 from revendik.signatures import SignatureManager, css_to_coords
 from revendik.ui.components.scrollable import ScrollableFrame
+from revendik.ui.theme import Theme
 
 
 class SignaturesTab(ttk.Frame):
@@ -99,7 +100,7 @@ class SignaturesTab(ttk.Frame):
         # Visual baseline guide at y=150
         self.canvas.create_line(10, 150, 410, 150, fill="#94a3b8", width=2)
         self.canvas.create_text(
-            12, 155, text="LIGNE DE SIGNATURE (BASELINE)", anchor="nw", fill="#64748b", font=("Segoe UI", 8)
+            12, 155, text="LIGNE DE SIGNATURE (BASELINE)", anchor="nw", fill="#64748b", font=Theme.FONT_SMALL
         )
         self.canvas_img_id = self.canvas.create_image(
             self.img_state["x"], self.img_state["y"], anchor="sw"

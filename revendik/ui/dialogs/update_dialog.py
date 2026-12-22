@@ -5,6 +5,7 @@ from tkinter import ttk
 from typing import Callable
 
 from revendik.updater import UpdateInfo
+from revendik.ui.theme import Theme
 
 
 class UpdateDialog(tk.Toplevel):
@@ -35,7 +36,7 @@ class UpdateDialog(tk.Toplevel):
             body,
             text=f"Une nouvelle version {update.latest_version} est disponible "
             f"(vous utilisez {update.current_version}).",
-            font=("Segoe UI", 10, "bold"),
+            font=Theme.FONT_SUBTITLE,
             wraplength=460,
         ).pack(anchor="w")
 

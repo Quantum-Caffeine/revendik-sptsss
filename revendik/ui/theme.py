@@ -1,7 +1,21 @@
 """Visual theme, colors, and styles for Revendik-SPTSSS."""
 
+import platform
 import tkinter as tk
 from tkinter import ttk
+
+
+def _default_font_family() -> str:
+    """Return a font family available on the current platform."""
+    system = platform.system()
+    if system == "Windows":
+        return "Segoe UI"
+    if system == "Darwin":
+        return "Helvetica"
+    return "DejaVu Sans"
+
+
+FONT_FAMILY = _default_font_family()
 
 
 class Theme:
@@ -19,13 +33,13 @@ class Theme:
     COLOR_DANGER = "#dc2626"
     COLOR_WARNING = "#d97706"
 
-    FONT_TITLE = ("Segoe UI", 12, "bold")
-    FONT_SUBTITLE = ("Segoe UI", 10, "bold")
-    FONT_BODY = ("Segoe UI", 9)
-    FONT_LABEL = ("Segoe UI", 9, "bold")
-    FONT_TEXT_AREA = ("Segoe UI", 10)
-    FONT_BUTTON = ("Segoe UI", 10, "bold")
-    FONT_SMALL = ("Segoe UI", 8)
+    FONT_TITLE = (FONT_FAMILY, 12, "bold")
+    FONT_SUBTITLE = (FONT_FAMILY, 10, "bold")
+    FONT_BODY = (FONT_FAMILY, 9)
+    FONT_LABEL = (FONT_FAMILY, 9, "bold")
+    FONT_TEXT_AREA = (FONT_FAMILY, 10)
+    FONT_BUTTON = (FONT_FAMILY, 10, "bold")
+    FONT_SMALL = (FONT_FAMILY, 8)
 
 
 def apply_theme(root: tk.Tk) -> ttk.Style:

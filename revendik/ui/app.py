@@ -264,7 +264,7 @@ class RevendikApp:
             footer,
             text="",
             anchor="w",
-            font=("Segoe UI", 8),
+            font=Theme.FONT_SMALL,
             fg="#64748b",
             bg="#f1f5f9",
             relief="sunken",

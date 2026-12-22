@@ -8,6 +8,7 @@ from typing import Callable, Optional
 from revendik.config import AppConfig, PathManager, open_folder
 from revendik.pdf import detect_browser_info
 from revendik.signatures import SignatureManager, NO_SIGNATURE, is_no_signature
+from revendik.ui.theme import Theme
 
 
 class SettingsDialog(tk.Toplevel):
@@ -73,7 +74,7 @@ class SettingsDialog(tk.Toplevel):
         lbl_status = tk.Label(
             f_browser,
             text=f"{symbol} Statut : {'Navigateur opérationnel' if found else 'Aucun navigateur détecté'}",
-            font=("Segoe UI", 9, "bold"),
+            font=Theme.FONT_LABEL,
             fg=color,
         )
         lbl_status.pack(anchor="w")
@@ -82,7 +83,7 @@ class SettingsDialog(tk.Toplevel):
             f_browser,
             text=info,
             wraplength=480,
-            font=("Segoe UI", 8),
+            font=Theme.FONT_SMALL,
         )
         lbl_path.pack(anchor="w", pady=(4, 0))
 
