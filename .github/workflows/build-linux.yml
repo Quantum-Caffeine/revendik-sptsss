@@ -1,4 +1,4 @@
-name: Build Linux release
+﻿name: Build Linux release
 
 on:
   workflow_dispatch:
@@ -103,7 +103,7 @@ jobs:
           cp README.md "release/$STAGE/README.md"
           cp config/config.json "release/$STAGE/config/config.json"
           tar -C release -czf "$ARCHIVE" "$STAGE"
-          tar -tzf "$ARCHIVE" | head -20
+          tar -tzf "$ARCHIVE" | sed -n '1,20p'
 
       - name: Téléverser l'artefact
         uses: actions/upload-artifact@v4
