@@ -2,23 +2,38 @@
 
 Application de gestion, de dépôt et de retrait de griefs pour le **SPTSSS** (*Syndicat des professionnelles et professionnels du milieu de la santé et des services sociaux de la Capitale-Nationale*).
 
-Version actuelle : **2.3.0**.
+Version actuelle : **2.4.0**.
 
 ---
 
-## Télécharger l'application (Windows)
+## Télécharger l'application (Windows et Linux)
 
-Un exécutable Windows prêt à l'emploi est publié dans les [releases GitHub](https://github.com/Quantum-Caffeine/revendik-sptsss/releases) :
+Des exécutables prêts à l'emploi sont publiés dans les [releases GitHub](https://github.com/Quantum-Caffeine/revendik-sptsss/releases) :
 
 1. Ouvrez la [dernière release](https://github.com/Quantum-Caffeine/revendik-sptsss/releases/latest).
-2. Téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.3.0-Windows.zip`).
-3. Décompressez l'archive et lancez `Revendik-SPTSSS.exe`. Aucune installation de Python n'est requise.
+2. **Windows** : téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.4.0-Windows.zip`), décompressez-la et lancez `Revendik-SPTSSS.exe`. Aucune installation de Python n'est requise.
+3. **Linux** : téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Linux.tar.gz` (par exemple `Revendik-SPTSSS-v2.4.0-Linux.tar.gz`), extrayez-la puis lancez le binaire `Revendik-SPTSSS` :
+
+   ```bash
+   tar -xzf Revendik-SPTSSS-v2.4.0-Linux.tar.gz
+   cd Revendik-SPTSSS-v2.4.0-Linux
+   ./Revendik-SPTSSS
+   ```
+
+   Aucune installation de Python n'est requise, mais un navigateur Chromium/Google Chrome doit être installé pour générer les PDF (`sudo apt install chromium` ou `google-chrome`).
 
 Pour utiliser l'application depuis les sources (Windows, macOS ou Linux), suivez les sections [Prérequis](#prérequis) et [Installation et lancement](#installation-et-lancement-depuis-les-sources).
 
 ---
 
 ## Nouveautés récentes
+
+### Version 2.4.0
+
+- **Binaire Linux** : une archive `Revendik-SPTSSS-vX.Y.Z-Linux.tar.gz` (binaire PyInstaller `--onedir` avec Tkinter, gabarits, images et modèles de griefs intégrés) est désormais construite automatiquement par GitHub Actions sur `ubuntu-latest` et attachée à chaque release.
+- **Mise à jour automatique du binaire Linux** : l'application sélectionne l'archive Linux de la release, la télécharge et prépare un script shell détaché qui attend la fermeture de l'application, remplace les fichiers (en conservant `config/config.json`), relance le binaire puis se supprime.
+- **Compatibilité Linux** : icône de fenêtre au format PNG via `iconphoto`, repli vers le dossier de données utilisateur (`~/.local/share/revendik-sptsss`) si le dossier de l'application n'est pas inscriptible, et prise en charge de Chromium/Chrome sous Linux pour la génération PDF.
+- **Workflow de publication** : déclenchement par tag numérique (ex. `2.4.0`) ou manuel (`workflow_dispatch`), exécution de la suite de tests sous Xvfb, test de fumée du binaire (`check-env` et lancement GUI) et téléversement de l'archive Linux sur la release GitHub.
 
 ### Version 2.3.0
 
@@ -176,6 +191,7 @@ revendik-sptsss/
 │       ├── tabs/            # Onglets Dépôt, Retrait et Signatures
 │       └── dialogs/         # Boîte de dialogue des préférences
 ├── tests/                   # Suite de tests unitaires automatisés
+├── .github/workflows/       # CI GitHub Actions (build-linux.yml : binaire Linux + release)
 ├── revendik.py              # Point d'entrée rétrocompatible
 └── requirements.txt         # Dépendances Python (Jinja2, Pillow)
 ```

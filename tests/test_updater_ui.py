@@ -153,6 +153,21 @@ class TestUpdaterUI(unittest.TestCase):
         showinfo.assert_called_once()
         self.assertIn("Redémarrez", showinfo.call_args.args[1])
 
+    def test_frozen_linux_update_uses_binary_install(self) -> None:
+        from revendik.ui.app import RevendikApp
+
+        app = RevendikApp(self.root)
+        app.paths.modeles_griefs_file = PathManager().modeles_griefs_file
+        asset = ReleaseAsset(
+            "Revendik-SPTSSS-v2.4.0-Linux.tar.gz", "https://example.com/linux.tar.gz"
+        )
+        update = _make_update(asset)
+        with patch("revendik.ui.app.is_frozen", return_value=True), patch(
+            "revendik.ui.app.platform.system", return_value="Linux"
+        ), patch.object(app, "_install_frozen_update") as install:
+            app._start_update_install(update)
+        install.assert_called_once_with(update)
+
     def test_manual_check_reports_up_to_date_and_error(self) -> None:
         from revendik.ui.app import RevendikApp
         from revendik.updater import UpdateCheckResult

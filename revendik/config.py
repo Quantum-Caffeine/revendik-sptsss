@@ -17,6 +17,33 @@ def get_app_dir() -> str:
     return os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
+def get_user_data_dir() -> str:
+    """Return a per-user writable directory for configuration and exports."""
+    system = platform.system()
+    if system == "Windows":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "Revendik-SPTSSS")
+    if system == "Darwin":
+        return os.path.join(
+            os.path.expanduser("~"), "Library", "Application Support", "Revendik-SPTSSS"
+        )
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "revendik-sptsss")
+
+
+def _is_dir_writable(path: str) -> bool:
+    """Return True if a directory exists (or can be created) and accepts writes."""
+    try:
+        os.makedirs(path, exist_ok=True)
+        probe = os.path.join(path, f".revendik_write_test_{os.getpid()}")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("ok")
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+
+
 class PathManager:
     """Manages application directories and files."""
 
@@ -28,15 +55,22 @@ class PathManager:
         if not asset_base or not os.path.exists(os.path.join(asset_base, "data")):
             asset_base = self.base_dir
 
+        # Keep user data next to the app when possible, otherwise fall back to the
+        # per-user data directory (e.g. application installed in a read-only folder).
+        data_base = self.base_dir
+        if not _is_dir_writable(os.path.join(data_base, "config")):
+            data_base = get_user_data_dir()
+        self.data_dir = data_base
+
         self.dirs: Dict[str, str] = {
             "images": os.path.join(asset_base, "data", "images"),
             "gabarits": os.path.join(asset_base, "data", "gabarits"),
-            "signatures": os.path.join(self.base_dir, "config", "signatures"),
-            "sauvegardes": os.path.join(self.base_dir, "config", "sauvegardes"),
-            "exports_griefs": os.path.join(self.base_dir, "exports", "griefs"),
-            "exports_retraits": os.path.join(self.base_dir, "exports", "retraits de grief"),
+            "signatures": os.path.join(data_base, "config", "signatures"),
+            "sauvegardes": os.path.join(data_base, "config", "sauvegardes"),
+            "exports_griefs": os.path.join(data_base, "exports", "griefs"),
+            "exports_retraits": os.path.join(data_base, "exports", "retraits de grief"),
         }
-        self.config_file = os.path.join(self.base_dir, "config", "config.json")
+        self.config_file = os.path.join(data_base, "config", "config.json")
         self.modeles_griefs_file = os.path.join(asset_base, "data", "modeles_griefs.json")
         self.ensure_dirs()
 
@@ -121,4 +155,7 @@ def open_folder(folder_path: str) -> None:
     elif system == "Darwin":
         subprocess.Popen(["open", folder_path])
     else:
-        subprocess.Popen(["xdg-open", folder_path])
+        try:
+            subprocess.Popen(["xdg-open", folder_path])
+        except OSError:
+            pass

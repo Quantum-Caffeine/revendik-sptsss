@@ -120,6 +120,8 @@ class PDFGenerator:
             f"--print-to-pdf={out_abs}",
             uri,
         ]
+        if platform.system() == "Linux" and hasattr(os, "geteuid") and os.geteuid() == 0:
+            command.insert(1, "--no-sandbox")
 
         try:
             result = subprocess.run(

@@ -27,7 +27,7 @@ from revendik.updater import (
     is_git_checkout,
     launch_update_script,
     open_url,
-    prepare_windows_update,
+    prepare_update,
     run_git_pull,
 )
 from revendik.ui.tabs.depot_tab import DepotTab
@@ -50,13 +50,8 @@ class RevendikApp:
         # Core services
         self.paths = PathManager()
 
-        # Window icon
-        icon_path = os.path.join(self.paths.get_path("images"), "app_icon.ico")
-        if os.path.exists(icon_path):
-            try:
-                self.root.iconbitmap(icon_path)
-            except Exception:
-                pass
+        # Window icon (platform-specific: .ico on Windows, PNG via iconphoto elsewhere)
+        self._apply_window_icon()
 
         self.config = AppConfig.load(self.paths.config_file)
         self.renderer = TemplateRenderer(self.paths)
@@ -77,6 +72,30 @@ class RevendikApp:
 
         self.set_status("Application prête. Bienvenue sur Revendik-SPTSSS.")
         self._schedule_ui_poll()
+
+    def _apply_window_icon(self) -> None:
+        """Apply the window icon with a fallback that works on Linux and macOS."""
+        images_dir = self.paths.get_path("images")
+        ico_path = os.path.join(images_dir, "app_icon.ico")
+        png_path = os.path.join(images_dir, "app_icon.png")
+
+        if platform.system() == "Windows" and os.path.exists(ico_path):
+            try:
+                self.root.iconbitmap(ico_path)
+                return
+            except Exception:
+                pass
+
+        for candidate in (png_path, ico_path):
+            if not os.path.exists(candidate):
+                continue
+            try:
+                icon = ImageTk.PhotoImage(Image.open(candidate))
+                self._icon_photo = icon
+                self.root.iconphoto(True, icon)
+                return
+            except Exception:
+                continue
 
     def _schedule_ui_poll(self) -> None:
         """Schedule the main-thread event pump used by background workers."""
@@ -373,11 +392,11 @@ class RevendikApp:
         )
 
     def _start_update_install(self, update: UpdateInfo) -> None:
-        if is_frozen() and platform.system() == "Windows":
+        if is_frozen() and platform.system() in ("Windows", "Linux"):
             if update.asset is None:
                 messagebox.showinfo(
                     "Mise à jour",
-                    "Aucun fichier de mise à jour Windows n'est disponible pour cette release.\n\n"
+                    "Aucun fichier de mise à jour n'est disponible pour cette release.\n\n"
                     "La page de la release va s'ouvrir dans votre navigateur.",
                 )
                 open_url(update.release.html_url)
@@ -396,7 +415,7 @@ class RevendikApp:
 
         def worker() -> None:
             try:
-                script_path = prepare_windows_update(
+                script_path = prepare_update(
                     update, install_dir, progress_callback=on_progress
                 )
                 launch_update_script(script_path)

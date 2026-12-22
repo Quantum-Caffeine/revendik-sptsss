@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import tarfile
 import tempfile
 import unittest
 import urllib.error
@@ -13,10 +14,12 @@ from unittest.mock import patch
 from revendik import __version__
 from revendik.updater import (
     LATEST_RELEASE_URL,
+    LINUX_EXE_NAME,
     RELEASES_PAGE_URL,
     ReleaseAsset,
     ReleaseInfo,
     UpdateInfo,
+    build_linux_update_script,
     build_windows_update_script,
     check_for_update,
     download_asset,
@@ -29,9 +32,14 @@ from revendik.updater import (
     launch_update_script,
     parse_latest_release,
     parse_version,
+    prepare_linux_update,
+    prepare_update,
     prepare_windows_update,
     run_git_pull,
+    safe_extract_tar,
     safe_extract_zip,
+    select_asset_for_platform,
+    select_linux_asset,
     select_windows_asset,
 )
 
@@ -116,6 +124,31 @@ class TestReleaseParsing(unittest.TestCase):
         release_none = _make_release("2.3.0", [other])
         self.assertIsNone(select_windows_asset(release_none))
 
+    def test_select_linux_asset(self) -> None:
+        exact = ReleaseAsset(
+            "Revendik-SPTSSS-v2.4.0-Linux.tar.gz", "https://example.com/exact.tar.gz"
+        )
+        windows = ReleaseAsset(
+            "Revendik-SPTSSS-v2.4.0-Windows.zip", "https://example.com/win.zip"
+        )
+        release = _make_release("2.4.0", [windows, exact])
+        self.assertEqual(select_linux_asset(release), exact)
+
+        fallback = ReleaseAsset("Revendik-Linux-build.tar.gz", "https://example.com/fb.tar.gz")
+        release_fb = _make_release("2.4.0", [windows, fallback])
+        self.assertEqual(select_linux_asset(release_fb), fallback)
+
+        release_none = _make_release("2.4.0", [windows])
+        self.assertIsNone(select_linux_asset(release_none))
+
+    def test_select_asset_for_platform(self) -> None:
+        win = ReleaseAsset("Revendik-SPTSSS-v2.4.0-Windows.zip", "https://example.com/win.zip")
+        linux = ReleaseAsset("Revendik-SPTSSS-v2.4.0-Linux.tar.gz", "https://example.com/linux.tar.gz")
+        release = _make_release("2.4.0", [win, linux])
+        self.assertEqual(select_asset_for_platform(release, "Windows"), win)
+        self.assertEqual(select_asset_for_platform(release, "Linux"), linux)
+        self.assertIsNone(select_asset_for_platform(release, "Darwin"))
+
     def test_fetch_latest_release_uses_expected_request(self) -> None:
         payload = {
             "tag_name": "v2.3.0",
@@ -165,12 +198,24 @@ class TestUpdateDecision(unittest.TestCase):
         asset = ReleaseAsset("Revendik-SPTSSS-v2.3.0-Windows.zip", "https://example.com/revendik.zip")
         release = _make_release("2.3.0", [asset])
         with patch("revendik.updater.fetch_latest_release", return_value=release):
-            result = check_for_update(current_version="2.2.0")
+            result = check_for_update(current_version="2.2.0", system="Windows")
         self.assertEqual(result.status, "update_available")
         assert result.update is not None
         self.assertEqual(result.update.current_version, "2.2.0")
         self.assertEqual(result.update.latest_version, "2.3.0")
         self.assertEqual(result.update.asset, asset)
+
+    def test_check_for_update_selects_linux_asset_on_linux(self) -> None:
+        win = ReleaseAsset("Revendik-SPTSSS-v2.4.0-Windows.zip", "https://example.com/win.zip")
+        linux = ReleaseAsset(
+            "Revendik-SPTSSS-v2.4.0-Linux.tar.gz", "https://example.com/linux.tar.gz"
+        )
+        release = _make_release("2.4.0", [win, linux])
+        with patch("revendik.updater.fetch_latest_release", return_value=release):
+            result = check_for_update(current_version="2.3.0", system="Linux")
+        self.assertEqual(result.status, "update_available")
+        assert result.update is not None
+        self.assertEqual(result.update.asset, linux)
 
     def test_check_for_update_up_to_date(self) -> None:
         release = _make_release("2.2.0")
@@ -192,10 +237,21 @@ class TestUpdateDecision(unittest.TestCase):
         self.assertTrue(result.error)
         self.assertIsNone(result.update)
 
-    def test_check_for_update_without_windows_asset(self) -> None:
+    def test_check_for_update_without_platform_asset(self) -> None:
         release = _make_release("2.3.0", [ReleaseAsset("notes.txt", "https://example.com/n.txt")])
         with patch("revendik.updater.fetch_latest_release", return_value=release):
-            result = check_for_update(current_version="2.2.0")
+            result = check_for_update(current_version="2.2.0", system="Windows")
+        self.assertEqual(result.status, "update_available")
+        assert result.update is not None
+        self.assertIsNone(result.update.asset)
+
+    def test_check_for_update_without_linux_asset(self) -> None:
+        release = _make_release(
+            "2.4.0",
+            [ReleaseAsset("Revendik-SPTSSS-v2.4.0-Windows.zip", "https://example.com/win.zip")],
+        )
+        with patch("revendik.updater.fetch_latest_release", return_value=release):
+            result = check_for_update(current_version="2.3.0", system="Linux")
         self.assertEqual(result.status, "update_available")
         assert result.update is not None
         self.assertIsNone(result.update.asset)
@@ -269,6 +325,57 @@ class TestDownloadAndExtraction(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 extract_update_archive(zip_path, os.path.join(tmp, "extrait"))
 
+    def _create_tar(self, tar_path: str, entries: dict[str, bytes], symlink: str | None = None) -> None:
+        with tarfile.open(tar_path, "w:gz") as archive:
+            for name, data in entries.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o755
+                archive.addfile(info, io.BytesIO(data))
+            if symlink:
+                info = tarfile.TarInfo(symlink)
+                info.type = tarfile.SYMTYPE
+                info.linkname = "/etc/passwd"
+                archive.addfile(info)
+
+    def test_extract_linux_tar_gz_and_find_app_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_path = os.path.join(tmp, "Revendik-SPTSSS-v2.4.0-Linux.tar.gz")
+            self._create_tar(
+                tar_path,
+                {
+                    "Revendik-SPTSSS-v2.4.0-Linux/Revendik-SPTSSS": b"binary",
+                    "Revendik-SPTSSS-v2.4.0-Linux/_internal/data/modeles_griefs.json": b"{}",
+                    "Revendik-SPTSSS-v2.4.0-Linux/config/config.json": b"{}",
+                },
+            )
+            extract_dir = os.path.join(tmp, "extrait")
+            app_dir = extract_update_archive(tar_path, extract_dir, exe_name=LINUX_EXE_NAME)
+            self.assertEqual(os.path.basename(app_dir), "Revendik-SPTSSS-v2.4.0-Linux")
+            self.assertTrue(os.path.exists(os.path.join(app_dir, LINUX_EXE_NAME)))
+            self.assertEqual(find_extracted_app_dir(extract_dir, LINUX_EXE_NAME), app_dir)
+
+    def test_safe_extract_tar_rejects_path_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_path = os.path.join(tmp, "malveillant.tar.gz")
+            self._create_tar(tar_path, {"../evade.txt": b"bad"})
+            with self.assertRaises(ValueError):
+                safe_extract_tar(tar_path, os.path.join(tmp, "extrait"))
+
+    def test_safe_extract_tar_rejects_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_path = os.path.join(tmp, "lien.tar.gz")
+            self._create_tar(tar_path, {"dossier/README.md": b"readme"}, symlink="dossier/lien")
+            with self.assertRaises(ValueError):
+                safe_extract_tar(tar_path, os.path.join(tmp, "extrait"))
+
+    def test_extract_update_archive_linux_requires_exe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_path = os.path.join(tmp, "update.tar.gz")
+            self._create_tar(tar_path, {"dossier/README.md": b"readme"})
+            with self.assertRaises(FileNotFoundError):
+                extract_update_archive(tar_path, os.path.join(tmp, "extrait"), exe_name=LINUX_EXE_NAME)
+
 
 class TestWindowsScript(unittest.TestCase):
     def test_build_script_content(self) -> None:
@@ -325,6 +432,95 @@ class TestWindowsScript(unittest.TestCase):
         update = UpdateInfo("2.2.0", "2.3.0", _make_release("2.3.0"), None)
         with self.assertRaises(FileNotFoundError):
             prepare_windows_update(update, "C:\\app")
+
+
+class TestLinuxScript(unittest.TestCase):
+    def test_build_linux_script_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            script_path = os.path.join(tmp, "installer.sh")
+            archive_path = os.path.join(tmp, "update.tar.gz")
+            script = build_linux_update_script(
+                pid=4321,
+                source_dir=os.path.join(tmp, "src"),
+                install_dir=os.path.join(tmp, "dst"),
+                script_path=script_path,
+                cleanup_files=[archive_path],
+            )
+            self.assertTrue(os.path.exists(script_path))
+            self.assertTrue(script.startswith("#!/bin/sh"))
+            self.assertIn("APP_PID=4321", script)
+            self.assertIn('while kill -0 "$APP_PID"', script)
+            self.assertIn('cp -a "$SRC"/. "$DST"/', script)
+            self.assertIn('if [ -f "$DST/config/config.json" ]', script)
+            self.assertIn('cp -p "$CONFIG_BACKUP" "$DST/config/config.json"', script)
+            self.assertIn('chmod +x "$DST/$EXE_NAME"', script)
+            self.assertIn('nohup "./$EXE_NAME"', script)
+            self.assertIn('rm -f -- "$0"', script)
+            self.assertIn("rm -f --", script)
+            self.assertIn(os.path.abspath(archive_path), script)
+            self.assertIn("src", script)
+            self.assertIn("dst", script)
+
+    def test_launch_update_script_linux_calls_detached_process(self) -> None:
+        with patch("revendik.updater.subprocess.Popen") as popen, patch(
+            "revendik.updater.sys.platform", "linux"
+        ):
+            launch_update_script("/tmp/installer_mise_a_jour.sh")
+        popen.assert_called_once()
+        args, kwargs = popen.call_args
+        self.assertEqual(args[0], ["sh", "/tmp/installer_mise_a_jour.sh"])
+        self.assertTrue(kwargs["start_new_session"])
+        self.assertTrue(kwargs["close_fds"])
+
+    def test_launch_update_script_rejects_unsupported_platform(self) -> None:
+        with patch("revendik.updater.sys.platform", "darwin"):
+            with self.assertRaises(RuntimeError):
+                launch_update_script("/tmp/installer.sh")
+
+    def test_prepare_linux_update_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_path = os.path.join(tmp, "Revendik-SPTSSS-v2.4.0-Linux.tar.gz")
+            with tarfile.open(tar_path, "w:gz") as archive:
+                for name, data in {
+                    "Revendik-SPTSSS-v2.4.0-Linux/Revendik-SPTSSS": b"binary",
+                    "Revendik-SPTSSS-v2.4.0-Linux/README.md": b"readme",
+                    "Revendik-SPTSSS-v2.4.0-Linux/config/config.json": b"{}",
+                }.items():
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    info.mode = 0o755
+                    archive.addfile(info, io.BytesIO(data))
+            asset = ReleaseAsset(
+                "Revendik-SPTSSS-v2.4.0-Linux.tar.gz", "https://example.com/linux.tar.gz"
+            )
+            update = UpdateInfo("2.3.0", "2.4.0", _make_release("2.4.0", [asset]), asset)
+            work_dir = os.path.join(tmp, "work")
+            install_dir = os.path.join(tmp, "install")
+            with patch("revendik.updater.download_asset", return_value=tar_path):
+                script_path = prepare_linux_update(update, install_dir, work_dir=work_dir)
+            self.assertTrue(os.path.exists(script_path))
+            self.assertTrue(script_path.endswith(".sh"))
+            with open(script_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            self.assertIn(str(os.path.abspath(install_dir)), content)
+            self.assertIn(LINUX_EXE_NAME, content)
+
+    def test_prepare_linux_update_requires_asset(self) -> None:
+        update = UpdateInfo("2.3.0", "2.4.0", _make_release("2.4.0"), None)
+        with self.assertRaises(FileNotFoundError):
+            prepare_linux_update(update, "/opt/revendik")
+
+    def test_prepare_update_dispatches_by_platform(self) -> None:
+        asset = ReleaseAsset("update.bin", "https://example.com/update.bin")
+        update = UpdateInfo("2.3.0", "2.4.0", _make_release("2.4.0", [asset]), asset)
+        with patch("revendik.updater.prepare_windows_update", return_value="win.bat") as win:
+            self.assertEqual(prepare_update(update, "/app", system="Windows"), "win.bat")
+        win.assert_called_once()
+        with patch("revendik.updater.prepare_linux_update", return_value="linux.sh") as linux:
+            self.assertEqual(prepare_update(update, "/app", system="Linux"), "linux.sh")
+        linux.assert_called_once()
+        with self.assertRaises(RuntimeError):
+            prepare_update(update, "/app", system="Darwin")
 
 
 class TestSourceModeHelpers(unittest.TestCase):

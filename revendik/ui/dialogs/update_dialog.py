@@ -46,7 +46,7 @@ class UpdateDialog(tk.Toplevel):
             )
         else:
             detail = (
-                "Aucun fichier de mise à jour Windows n'est disponible pour cette release. "
+                "Aucun fichier de mise à jour n'est disponible pour cette release. "
                 "Vous pouvez ouvrir la page de la release pour télécharger la nouvelle version."
             )
         ttk.Label(body, text=detail, wraplength=460).pack(anchor="w", pady=(10, 0))

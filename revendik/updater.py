@@ -2,9 +2,12 @@
 
 import json
 import os
+import platform
 import re
+import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.error
 import urllib.request
@@ -19,6 +22,7 @@ GITHUB_REPO = "Quantum-Caffeine/revendik-sptsss"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 WINDOWS_EXE_NAME = "Revendik-SPTSSS.exe"
+LINUX_EXE_NAME = "Revendik-SPTSSS"
 USER_AGENT = f"Revendik-SPTSSS/{__version__}"
 
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
@@ -149,8 +153,35 @@ def select_windows_asset(release: ReleaseInfo) -> Optional[ReleaseAsset]:
     return None
 
 
+def select_linux_asset(release: ReleaseInfo) -> Optional[ReleaseAsset]:
+    """Sélectionne l'archive Linux (.tar.gz) de la release."""
+    expected = f"revendik-sptsss-v{release.version}-linux.tar.gz".lower()
+    for asset in release.assets:
+        if asset.name.lower() == expected:
+            return asset
+    for asset in release.assets:
+        name = asset.name.lower()
+        if name.endswith((".tar.gz", ".tgz")) and "linux" in name:
+            return asset
+    return None
+
+
+def select_asset_for_platform(
+    release: ReleaseInfo, system: Optional[str] = None
+) -> Optional[ReleaseAsset]:
+    """Sélectionne l'asset correspondant à la plateforme courante."""
+    system = system or platform.system()
+    if system == "Windows":
+        return select_windows_asset(release)
+    if system == "Linux":
+        return select_linux_asset(release)
+    return None
+
+
 def check_for_update(
-    current_version: Optional[str] = None, timeout: float = 4.0
+    current_version: Optional[str] = None,
+    timeout: float = 4.0,
+    system: Optional[str] = None,
 ) -> UpdateCheckResult:
     """Vérifie si une version plus récente est disponible sur GitHub."""
     current = current_version or __version__
@@ -167,7 +198,7 @@ def check_for_update(
         current_version=current,
         latest_version=release.version,
         release=release,
-        asset=select_windows_asset(release),
+        asset=select_asset_for_platform(release, system),
     )
     return UpdateCheckResult(status="update_available", current_version=current, update=update)
 
@@ -217,6 +248,27 @@ def safe_extract_zip(zip_path: str, dest_dir: str) -> str:
     return dest_root
 
 
+def safe_extract_tar(tar_path: str, dest_dir: str) -> str:
+    """Extrait une archive tar(.gz) en refusant chemins hors cible et liens dangereux."""
+    dest_root = os.path.abspath(dest_dir)
+    os.makedirs(dest_root, exist_ok=True)
+    with tarfile.open(tar_path, "r:*") as archive:
+        members = archive.getmembers()
+        for member in members:
+            if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                raise ValueError("Archive de mise à jour invalide (lien ou fichier spécial interdit).")
+            if os.path.isabs(member.name):
+                raise ValueError("Archive de mise à jour invalide (chemin absolu).")
+            target = os.path.abspath(os.path.join(dest_root, member.name))
+            if os.path.commonpath([dest_root, target]) != dest_root:
+                raise ValueError("Archive de mise à jour invalide (chemin hors du dossier cible).")
+        try:
+            archive.extractall(dest_root, members=members, filter="data")
+        except TypeError:  # Python < 3.12 sans filtre d'extraction
+            archive.extractall(dest_root, members=members)
+    return dest_root
+
+
 def find_extracted_app_dir(
     extracted_dir: str, exe_name: str = WINDOWS_EXE_NAME
 ) -> Optional[str]:
@@ -228,10 +280,13 @@ def find_extracted_app_dir(
 
 
 def extract_update_archive(
-    zip_path: str, extract_dir: str, exe_name: str = WINDOWS_EXE_NAME
+    archive_path: str, extract_dir: str, exe_name: str = WINDOWS_EXE_NAME
 ) -> str:
-    """Extrait l'archive de mise à jour et retourne le dossier contenant l'exécutable."""
-    safe_extract_zip(zip_path, extract_dir)
+    """Extrait l'archive de mise à jour (zip ou tar.gz) et retourne le dossier de l'app."""
+    if archive_path.lower().endswith((".tar.gz", ".tgz", ".tar")):
+        safe_extract_tar(archive_path, extract_dir)
+    else:
+        safe_extract_zip(archive_path, extract_dir)
     app_dir = find_extracted_app_dir(extract_dir, exe_name)
     if app_dir is None:
         raise FileNotFoundError(
@@ -298,16 +353,106 @@ def build_windows_update_script(
     return script
 
 
+def build_linux_update_script(
+    pid: int,
+    source_dir: str,
+    install_dir: str,
+    exe_name: str = LINUX_EXE_NAME,
+    script_path: Optional[str] = None,
+    cleanup_files: Optional[Sequence[str]] = None,
+) -> str:
+    """Construit un script shell qui remplace l'application après sa fermeture."""
+    src = os.path.abspath(source_dir)
+    dst = os.path.abspath(install_dir)
+    cleanup_lines = [
+        f"rm -f -- {shlex.quote(os.path.abspath(path))}" for path in cleanup_files or ()
+    ]
+    cleanup_block = "\n".join(cleanup_lines)
+    if cleanup_block:
+        cleanup_block += "\n"
+
+    script = (
+        "#!/bin/sh\n"
+        "set -u\n"
+        f"APP_PID={int(pid)}\n"
+        f"SRC={shlex.quote(src)}\n"
+        f"DST={shlex.quote(dst)}\n"
+        f"EXE_NAME={shlex.quote(exe_name)}\n"
+        "\n"
+        'while kill -0 "$APP_PID" 2>/dev/null; do\n'
+        "    sleep 1\n"
+        "done\n"
+        "\n"
+        'mkdir -p "$DST" || exit 1\n'
+        'CONFIG_BACKUP=""\n'
+        'if [ -f "$DST/config/config.json" ]; then\n'
+        '    CONFIG_BACKUP="$(mktemp)" || CONFIG_BACKUP=""\n'
+        '    if [ -n "$CONFIG_BACKUP" ]; then\n'
+        '        cp -p "$DST/config/config.json" "$CONFIG_BACKUP"\n'
+        "    fi\n"
+        "fi\n"
+        'cp -a "$SRC"/. "$DST"/\n'
+        "COPY_STATUS=$?\n"
+        'if [ "$COPY_STATUS" -ne 0 ]; then\n'
+        "    sleep 2\n"
+        '    cp -a "$SRC"/. "$DST"/\n'
+        "fi\n"
+        'if [ -n "$CONFIG_BACKUP" ] && [ -f "$CONFIG_BACKUP" ]; then\n'
+        '    mkdir -p "$DST/config"\n'
+        '    cp -p "$CONFIG_BACKUP" "$DST/config/config.json"\n'
+        '    rm -f -- "$CONFIG_BACKUP"\n'
+        "fi\n"
+        'chmod +x "$DST/$EXE_NAME" 2>/dev/null || true\n'
+        f"{cleanup_block}"
+        'rm -rf -- "$SRC"\n'
+        'rmdir -- "$(dirname "$SRC")" 2>/dev/null || true\n'
+        'cd "$DST" || exit 1\n'
+        'nohup "./$EXE_NAME" >/dev/null 2>&1 &\n'
+        'rm -f -- "$0"\n'
+        'rmdir -- "$(dirname "$0")" 2>/dev/null || true\n'
+        "exit 0\n"
+    )
+    if script_path:
+        os.makedirs(os.path.dirname(os.path.abspath(script_path)), exist_ok=True)
+        with open(script_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(script)
+        try:
+            os.chmod(script_path, 0o755)
+        except OSError:
+            pass
+    return script
+
+
 def launch_update_script(script_path: str) -> None:
     """Lance le script de remplacement détaché du processus courant."""
-    if sys.platform != "win32":
-        raise RuntimeError("L'installation automatique du binaire est prise en charge sous Windows uniquement.")
-    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    subprocess.Popen(
-        ["cmd.exe", "/c", script_path],
-        creationflags=flags,
-        close_fds=True,
-        cwd=os.path.dirname(os.path.abspath(script_path)),
+    if sys.platform == "win32":
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
+            subprocess, "DETACHED_PROCESS", 0
+        )
+        subprocess.Popen(
+            ["cmd.exe", "/c", script_path],
+            creationflags=flags,
+            close_fds=True,
+            cwd=os.path.dirname(os.path.abspath(script_path)),
+        )
+        return
+    if sys.platform.startswith("linux"):
+        try:
+            os.chmod(script_path, 0o755)
+        except OSError:
+            pass
+        subprocess.Popen(
+            ["sh", script_path],
+            start_new_session=True,
+            close_fds=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            cwd=os.path.dirname(os.path.abspath(script_path)),
+        )
+        return
+    raise RuntimeError(
+        "L'installation automatique du binaire est prise en charge sous Windows et Linux uniquement."
     )
 
 
@@ -377,3 +522,52 @@ def prepare_windows_update(
         cleanup_files=[zip_path],
     )
     return script_path
+
+
+def prepare_linux_update(
+    update: UpdateInfo,
+    install_dir: str,
+    work_dir: Optional[str] = None,
+    progress_callback: Optional[Callable[[int, int], None]] = None,
+) -> str:
+    """Télécharge, extrait et prépare le script de remplacement Linux.
+
+    Retourne le chemin du script .sh prêt à être lancé.
+    """
+    if update.asset is None:
+        raise FileNotFoundError(
+            "Aucun fichier de mise à jour Linux n'est disponible dans cette release."
+        )
+    work_dir = work_dir or tempfile.mkdtemp(prefix="revendik_update_")
+    archive_path = download_asset(update.asset, work_dir, progress_callback=progress_callback)
+    extract_dir = os.path.join(work_dir, "extrait")
+    source_dir = extract_update_archive(archive_path, extract_dir, exe_name=LINUX_EXE_NAME)
+    script_path = os.path.join(work_dir, "installer_mise_a_jour.sh")
+    build_linux_update_script(
+        os.getpid(),
+        source_dir,
+        install_dir,
+        script_path=script_path,
+        cleanup_files=[archive_path],
+    )
+    return script_path
+
+
+def prepare_update(
+    update: UpdateInfo,
+    install_dir: str,
+    work_dir: Optional[str] = None,
+    progress_callback: Optional[Callable[[int, int], None]] = None,
+    system: Optional[str] = None,
+) -> str:
+    """Prépare la mise à jour automatique pour la plateforme courante."""
+    system = system or platform.system()
+    if system == "Windows":
+        return prepare_windows_update(
+            update, install_dir, work_dir=work_dir, progress_callback=progress_callback
+        )
+    if system == "Linux":
+        return prepare_linux_update(
+            update, install_dir, work_dir=work_dir, progress_callback=progress_callback
+        )
+    raise RuntimeError(f"Mise à jour automatique non prise en charge sur la plateforme {system}.")

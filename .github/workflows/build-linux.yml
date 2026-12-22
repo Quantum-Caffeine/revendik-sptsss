@@ -1,0 +1,137 @@
+name: Build Linux release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de release (ex. 2.4.0). Vide = tag courant ou version du code."
+        required: false
+        default: ""
+  push:
+    tags:
+      - "[0-9]*.[0-9]*.[0-9]*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Construire et publier le binaire Linux
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Déterminer la version et le tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          RAW_TAG="${INPUT_TAG:-}"
+          if [ -z "$RAW_TAG" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              RAW_TAG="${GITHUB_REF_NAME}"
+            else
+              RAW_TAG="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' revendik/__init__.py)"
+            fi
+          fi
+          VERSION="${RAW_TAG#v}"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Tag ou version invalide : $RAW_TAG" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "archive=Revendik-SPTSSS-v${VERSION}-Linux.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "Version : $VERSION"
+
+      - name: Installer Python 3, Tkinter, Xvfb et Chrome
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-venv python3-pip python3-tk xvfb libxcb-cursor0 wget
+          wget -q -O /tmp/google-chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y /tmp/google-chrome.deb
+          python3 --version
+          python3 -c "import tkinter; print('Tkinter', tkinter.TkVersion)"
+          google-chrome --version
+
+      - name: Installer les dépendances Python
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements.txt pyinstaller
+
+      - name: Exécuter la suite de tests
+        run: xvfb-run -a .venv/bin/python -m unittest discover -s tests -v
+
+      - name: Construire le binaire Linux (PyInstaller --onedir)
+        run: |
+          set -euo pipefail
+          .venv/bin/pyinstaller \
+            --noconfirm --clean --onedir \
+            --name Revendik-SPTSSS \
+            --add-data "data:data" \
+            --hidden-import revendik.ui.app \
+            revendik.py
+          test -x dist/Revendik-SPTSSS/Revendik-SPTSSS
+          test -f dist/Revendik-SPTSSS/_internal/data/modeles_griefs.json
+          test -f dist/Revendik-SPTSSS/_internal/data/gabarits/gabarit.html
+          test -f "dist/Revendik-SPTSSS/_internal/data/images/SPTSSS logo.png"
+
+      - name: Tester le binaire (smoke test)
+        run: |
+          set -euo pipefail
+          cd dist/Revendik-SPTSSS
+          xvfb-run -a ./Revendik-SPTSSS check-env
+          xvfb-run -a sh -c 'timeout 8 ./Revendik-SPTSSS gui; status=$?; if [ "$status" -ne 124 ]; then echo "La GUI s est arretee prematurement (code $status)" >&2; exit 1; fi'
+
+      - name: Créer l'archive Linux
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.meta.outputs.version }}"
+          ARCHIVE="${{ steps.meta.outputs.archive }}"
+          STAGE="Revendik-SPTSSS-v${VERSION}-Linux"
+          rm -rf release
+          mkdir -p "release/$STAGE/config"
+          rm -rf dist/Revendik-SPTSSS/config dist/Revendik-SPTSSS/exports
+          cp -a dist/Revendik-SPTSSS/. "release/$STAGE/"
+          cp README.md "release/$STAGE/README.md"
+          cp config/config.json "release/$STAGE/config/config.json"
+          tar -C release -czf "$ARCHIVE" "$STAGE"
+          tar -tzf "$ARCHIVE" | head -20
+
+      - name: Téléverser l'artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Revendik-SPTSSS-Linux
+          path: ${{ steps.meta.outputs.archive }}
+
+      - name: Publier l'asset sur la release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCHIVE: ${{ steps.meta.outputs.archive }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ARCHIVE" --clobber
+          else
+            gh release create "$TAG" "$ARCHIVE" \
+              --title "Revendik-SPTSSS $VERSION" \
+              --target "$GITHUB_SHA" \
+              --notes "## Nouveautés de la version $VERSION
+
+          - **Binaire Linux** : archive \`Revendik-SPTSSS-v${VERSION}-Linux.tar.gz\` (PyInstaller --onedir, Python et Tkinter intégrés).
+          - **Mise à jour automatique Linux** : téléchargement de l'archive et remplacement du binaire après fermeture de l'application.
+
+          ## Installation (Linux)
+
+          1. Téléchargez et extrayez \`Revendik-SPTSSS-v${VERSION}-Linux.tar.gz\`.
+          2. Lancez \`./Revendik-SPTSSS\` (un navigateur Chromium/Chrome est requis pour les PDF)."
+          fi

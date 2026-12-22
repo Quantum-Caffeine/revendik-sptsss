@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 from revendik.config import AppConfig, PathManager, get_today_date_fr
 
@@ -60,6 +61,17 @@ class TestConfig(unittest.TestCase):
         loaded = AppConfig.load(cfg_file)
         self.assertTrue(loaded.verifier_mises_a_jour)
         self.assertEqual(loaded.etablissement_defaut, "Test")
+
+    def test_path_manager_falls_back_to_user_data_dir_when_base_not_writable(self) -> None:
+        with tempfile.TemporaryDirectory() as fallback:
+            with patch("revendik.config._is_dir_writable", return_value=False), patch(
+                "revendik.config.get_user_data_dir", return_value=fallback
+            ):
+                paths = PathManager(base_dir=self.temp_dir.name)
+            self.assertEqual(paths.data_dir, fallback)
+            self.assertEqual(paths.config_file, os.path.join(fallback, "config", "config.json"))
+            self.assertTrue(os.path.isdir(os.path.join(fallback, "exports", "griefs")))
+            self.assertTrue(os.path.isdir(os.path.join(fallback, "config", "signatures")))
 
 
 if __name__ == "__main__":
