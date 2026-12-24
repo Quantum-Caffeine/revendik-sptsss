@@ -2,7 +2,7 @@
 
 Application de gestion, de dépôt et de retrait de griefs pour le **SPTSSS** (*Syndicat des professionnelles et professionnels du milieu de la santé et des services sociaux de la Capitale-Nationale*).
 
-Version actuelle : **2.4.0**.
+Version actuelle : **2.4.1**.
 
 ---
 
@@ -11,12 +11,12 @@ Version actuelle : **2.4.0**.
 Des exécutables prêts à l'emploi sont publiés dans les [releases GitHub](https://github.com/Quantum-Caffeine/revendik-sptsss/releases) :
 
 1. Ouvrez la [dernière release](https://github.com/Quantum-Caffeine/revendik-sptsss/releases/latest).
-2. **Windows** : téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.4.0-Windows.zip`), décompressez-la et lancez `Revendik-SPTSSS.exe`. Aucune installation de Python n'est requise.
-3. **Linux** : téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Linux.tar.gz` (par exemple `Revendik-SPTSSS-v2.4.0-Linux.tar.gz`), extrayez-la puis lancez le binaire `Revendik-SPTSSS` :
+2. **Windows** : téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Windows.zip` (par exemple `Revendik-SPTSSS-v2.4.1-Windows.zip`), décompressez-la et lancez `Revendik-SPTSSS.exe`. Aucune installation de Python n'est requise.
+3. **Linux** : téléchargez l'archive `Revendik-SPTSSS-vX.Y.Z-Linux.tar.gz` (par exemple `Revendik-SPTSSS-v2.4.1-Linux.tar.gz`), extrayez-la puis lancez le binaire `Revendik-SPTSSS` :
 
    ```bash
-   tar -xzf Revendik-SPTSSS-v2.4.0-Linux.tar.gz
-   cd Revendik-SPTSSS-v2.4.0-Linux
+   tar -xzf Revendik-SPTSSS-v2.4.1-Linux.tar.gz
+   cd Revendik-SPTSSS-v2.4.1-Linux
    ./Revendik-SPTSSS
    ```
 
@@ -27,6 +27,10 @@ Pour utiliser l'application depuis les sources (Windows, macOS ou Linux), suivez
 ---
 
 ## Nouveautés récentes
+
+### Version 2.4.1
+
+- **Correction de l'exportation PDF** : l'application pouvait afficher un message de réussite sans produire aucun fichier PDF. La conversion headless utilise désormais un profil de navigateur temporaire dédié (l'export fonctionne même si une instance de Chrome/Edge est déjà ouverte) et vérifie que le fichier PDF a bien été créé avant d'annoncer le succès ; sinon, une erreur est affichée.
 
 ### Version 2.4.0
 
