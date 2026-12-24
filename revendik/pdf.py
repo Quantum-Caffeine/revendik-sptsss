@@ -112,10 +112,16 @@ class PDFGenerator:
         html_abs = os.path.abspath(html_path)
         uri = Path(html_abs).resolve().as_uri()
 
+        # Profil temporaire dédié : sans --user-data-dir, une instance de
+        # Chrome/Edge déjà ouverte absorbe la commande et se termine avec le
+        # code 0 sans produire le PDF.
+        profile_dir = tempfile.mkdtemp(prefix="revendik_pdf_")
         command = [
             browser_cmd,
             "--headless",
             "--disable-gpu",
+            "--no-first-run",
+            f"--user-data-dir={profile_dir}",
             "--no-pdf-header-footer",
             f"--print-to-pdf={out_abs}",
             uri,
@@ -124,18 +130,26 @@ class PDFGenerator:
             command.insert(1, "--no-sandbox")
 
         try:
-            result = subprocess.run(
+            subprocess.run(
                 command,
                 check=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 timeout=30,
             )
+            # Le navigateur peut se terminer avec le code 0 sans écrire le
+            # fichier : vérifier sa présence avant d'annoncer le succès.
+            if not (os.path.isfile(out_abs) and os.path.getsize(out_abs) > 0):
+                raise RuntimeError(
+                    "Le navigateur s'est terminé sans produire le fichier PDF."
+                )
         except subprocess.TimeoutExpired:
             raise RuntimeError("Délai d'attente dépassé lors de la génération du PDF.")
         except subprocess.CalledProcessError as e:
             err_msg = e.stderr.decode("utf-8", errors="ignore").strip()
             raise RuntimeError(f"Erreur du navigateur lors de la conversion PDF: {err_msg}")
+        finally:
+            shutil.rmtree(profile_dir, ignore_errors=True)
 
     def render_and_export(self, html_content: str, output_pdf_path: str) -> str:
         """Write HTML to a secure temporary file and convert to target PDF path."""
